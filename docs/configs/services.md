@@ -38,6 +38,8 @@ Groups can be nested by using the same format as the top-level groups.
             href: http://localhost/
 ```
 
+Nested groups in different parents may share a name, e.g. a `Main` group in both `Auth` and `Media`. Services discovered from Docker or Kubernetes labels go into the top-level group of their `group` name, otherwise into the nested group of that name; if several nested groups have the name, the first is used and Homepage logs a warning.
+
 ## Services
 
 Services are defined as array entries on groups,

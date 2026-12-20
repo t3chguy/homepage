@@ -6,6 +6,7 @@ import Docker from "dockerode";
 import checkAndCopyConfig, { CONF_DIR, getSettings, substituteEnvironmentVars } from "utils/config/config";
 import getDockerArguments from "utils/config/docker";
 import { getKubeConfig } from "utils/config/kubernetes";
+import { findGroupByPath, mergeServiceGroups } from "utils/config/service-groups";
 import * as shvl from "utils/config/shvl";
 import { loadYaml } from "utils/config/yaml";
 import { servicesFromKomodo } from "utils/komodo/docker";
@@ -830,31 +831,36 @@ export function findGroupByName(groups, name) {
   return null;
 }
 
+function serviceInGroup(group, service) {
+  return group?.services?.find((entry) => entry.name === service);
+}
+
+// `group` is a group path, e.g. "Auth/Main", or for older pages a group name
 export async function getServiceItem(group, service) {
   const configuredServices = await servicesFromConfig();
 
-  const serviceGroup = findGroupByName(configuredServices, group);
-  if (serviceGroup) {
-    const serviceEntry = serviceGroup.services.find((s) => s.name === service);
-    if (serviceEntry) return serviceEntry;
-  }
+  const configuredEntry =
+    serviceInGroup(findGroupByPath(configuredServices, group), service) ??
+    serviceInGroup(findGroupByName(configuredServices, group), service);
+  if (configuredEntry) return configuredEntry;
 
-  const discoveredServices = await servicesFromDocker();
+  // discovered services are placed as on the page: merged with services.yaml and the layout
+  const [dockerServices, kubernetesServices] = await Promise.all([
+    servicesFromDocker(),
+    servicesFromKubernetes().catch(() => []),
+  ]);
+  const { layout } = getSettings();
+  const merged = mergeServiceGroups({
+    configured: configuredServices,
+    discovered: [dockerServices, kubernetesServices],
+    layout,
+  });
 
-  const dockerServiceGroup = findGroupByName(discoveredServices, group);
-  if (dockerServiceGroup) {
-    const dockerServiceEntry = dockerServiceGroup.services.find((s) => s.name === service);
-    if (dockerServiceEntry) return dockerServiceEntry;
-  }
-
-  const kubernetesServices = await servicesFromKubernetes();
-  const kubernetesServiceGroup = findGroupByName(kubernetesServices, group);
-  if (kubernetesServiceGroup) {
-    const kubernetesServiceEntry = kubernetesServiceGroup.services.find((s) => s.name === service);
-    if (kubernetesServiceEntry) return kubernetesServiceEntry;
-  }
-
-  return false;
+  return (
+    serviceInGroup(findGroupByPath(merged, group), service) ??
+    serviceInGroup(findGroupByName(merged, group), service) ??
+    false
+  );
 }
 
 export default async function getServiceWidget(group, service, index) {

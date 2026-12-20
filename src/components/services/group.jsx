@@ -80,7 +80,7 @@ export default function ServicesGroup({
             >
               <Disclosure.Panel className="transition-all overflow-hidden duration-300 ease-out" ref={panel} static>
                 <List
-                  groupName={group.name}
+                  groupName={group.path ?? group.name}
                   services={group.services}
                   layout={layout}
                   useEqualHeights={useEqualHeights}

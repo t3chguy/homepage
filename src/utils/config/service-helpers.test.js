@@ -851,6 +851,32 @@ describe("utils/config/service-helpers", () => {
     expect(await mod2.getServiceItem("G", "S")).toEqual(expect.objectContaining({ name: "S", type: "service" }));
   });
 
+  it("getServiceItem tells nested groups of the same name apart by their path", async () => {
+    state.servicesYaml = [
+      { Auth: [{ Main: [{ Authentik: { icon: "auth" } }] }] },
+      { Media: [{ Main: [{ Jellyfin: { icon: "media" } }] }] },
+    ];
+
+    const mod = await import("./service-helpers");
+
+    expect(await mod.getServiceItem("Media/Main", "Jellyfin")).toEqual(expect.objectContaining({ icon: "media" }));
+    expect(await mod.getServiceItem("Auth/Main", "Authentik")).toEqual(expect.objectContaining({ icon: "auth" }));
+    // older pages send only the group name
+    expect(await mod.getServiceItem("Main", "Authentik")).toEqual(expect.objectContaining({ icon: "auth" }));
+  });
+
+  it("getServiceItem finds a discovered service at the nested path the page shows it in", async () => {
+    state.servicesYaml = [{ Top: [{ Child: [{ Other: { icon: "x" } }] }] }];
+    state.dockerYaml = { "docker-local": {} };
+    state.dockerContainers = [{ Names: ["/c1"], Labels: { "homepage.group": "Child", "homepage.name": "S" } }];
+
+    const mod = await import("./service-helpers");
+
+    expect(await mod.getServiceItem("Top/Child", "S")).toEqual(
+      expect.objectContaining({ name: "S", server: "docker-local", container: "c1" }),
+    );
+  });
+
   it("getServiceItem returns false when the service cannot be found anywhere", async () => {
     state.servicesYaml = null;
     state.dockerYaml = null;

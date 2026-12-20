@@ -35,6 +35,7 @@ vi.mock("utils/config/yaml", () => ({ loadYaml: yaml.load }));
 vi.mock("utils/config/config", () => config);
 vi.mock("utils/config/widget-helpers", () => widgetHelpers);
 vi.mock("utils/config/service-helpers", () => serviceHelpers);
+vi.mock("utils/logger", () => ({ default: () => ({ warn: vi.fn(), debug: vi.fn(), error: vi.fn() }) }));
 
 import { bookmarksResponse, servicesResponse, widgetsResponse } from "./api-response";
 
