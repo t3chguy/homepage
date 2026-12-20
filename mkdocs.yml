@@ -25,6 +25,7 @@ nav:
       - configs/services.md
       - configs/kubernetes.md
       - configs/docker.md
+      - configs/komodo.md
       - configs/proxmox.md
       - configs/mcp.md
       - configs/custom-css-js.md
