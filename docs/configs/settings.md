@@ -690,6 +690,14 @@ labelMappings:
   group: com.docker.compose.project
 ```
 
+## Nested Group Separator
+
+Splits the group named by a discovered service's labels into nested groups, e.g. `homepage.group=Docker/UptimeKuma`. See [Nested Groups](docker.md#nested-groups). Applies to Docker, Docker Swarm, [Komodo](komodo.md) and Kubernetes discovery; off unless set.
+
+```yaml
+nestedGroupSeparator: /
+```
+
 ## Hide Widget Error Messages
 
 Hide the visible API error messages either globally in `settings.yaml`:

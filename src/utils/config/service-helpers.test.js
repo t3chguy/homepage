@@ -877,6 +877,21 @@ describe("utils/config/service-helpers", () => {
     );
   });
 
+  it("getServiceItem finds a discovered service in the nested group its label names", async () => {
+    config.getSettings.mockReturnValue({ nestedGroupSeparator: "/" });
+    state.servicesYaml = [];
+    state.dockerYaml = { "docker-local": {} };
+    state.dockerContainers = [
+      { Names: ["/kuma"], Labels: { "homepage.group": "Docker/UptimeKuma", "homepage.name": "Uptime Kuma" } },
+    ];
+
+    const mod = await import("./service-helpers");
+
+    expect(await mod.getServiceItem("Docker/UptimeKuma", "Uptime Kuma")).toEqual(
+      expect.objectContaining({ container: "kuma" }),
+    );
+  });
+
   it("getServiceItem returns false when the service cannot be found anywhere", async () => {
     state.servicesYaml = null;
     state.dockerYaml = null;

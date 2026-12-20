@@ -123,6 +123,7 @@ export async function servicesResponse() {
     configured: configuredServices,
     discovered: [discoveredDockerServices, discoveredKubernetesServices],
     layout: initialSettings.layout,
+    separator: initialSettings.nestedGroupSeparator,
   });
 
   const groups = pruneEmptyGroups(sortByLayout(sortServices(merged), initialSettings.layout));

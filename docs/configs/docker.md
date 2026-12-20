@@ -284,6 +284,27 @@ labelMappings:
 
 Mappings apply to Docker, Docker Swarm and [Komodo](komodo.md) discovery.
 
+## Nested Groups
+
+With `nestedGroupSeparator` set in [settings.yaml](settings.md#nested-group-separator), a `homepage.group` label can place a service in a nested group:
+
+```yaml
+labels:
+  - homepage.group=Docker/UptimeKuma
+  - homepage.name=Uptime Kuma
+```
+
+This puts Uptime Kuma in a group `UptimeKuma` within the group `Docker`. Layout settings for it nest as for groups nested in `services.yaml`:
+
+```yaml
+layout:
+  Docker:
+    UptimeKuma:
+      style: row
+```
+
+Without the setting, a group name containing `/` is a single group, as before.
+
 ## Ordering
 
 As of v0.6.4 discovered services can include an optional `weight` field to determine sorting such that:

@@ -849,11 +849,12 @@ export async function getServiceItem(group, service) {
     servicesFromDocker(),
     servicesFromKubernetes().catch(() => []),
   ]);
-  const { layout } = getSettings();
+  const { layout, nestedGroupSeparator } = getSettings();
   const merged = mergeServiceGroups({
     configured: configuredServices,
     discovered: [dockerServices, kubernetesServices],
     layout,
+    separator: nestedGroupSeparator,
   });
 
   return (

@@ -72,6 +72,24 @@ describe("utils/config/service-groups", () => {
     expect(findGroupByPath(groups, "Root/Top/Child").services.map((s) => s.name)).toEqual(["svc"]);
   });
 
+  it("splits discovered group names into nested groups with a separator", () => {
+    const configured = [group("Docker", [service("d")])];
+    const discovered = [[group("Docker/ UptimeKuma ", [service("app")]), group("Docker/UptimeKuma", [service("db")])]];
+
+    const groups = assignGroupPaths(mergeServiceGroups({ configured, discovered, separator: "/" }));
+
+    expect(groups).toHaveLength(1);
+    expect(groups[0].services.map((s) => s.name)).toEqual(["d"]);
+    expect(findGroupByPath(groups, "Docker/UptimeKuma").services.map((s) => s.name)).toEqual(["app", "db"]);
+  });
+
+  it("keeps a / in discovered group names without a separator", () => {
+    const groups = mergeServiceGroups({ discovered: [[group("Docker/UptimeKuma", [service("app")])]] });
+
+    expect(groups.map((g) => g.name)).toEqual(["Docker/UptimeKuma"]);
+    expect(assignGroupPaths(groups)[0].path).toBe("Docker%2FUptimeKuma");
+  });
+
   it("sorts services by weight then name, orders top-level groups by the layout and drops empty groups", () => {
     const groups = [
       group("B", [service("z", { weight: 2 }), service("y", { weight: 1 }), service("x", { weight: 1 })]),
