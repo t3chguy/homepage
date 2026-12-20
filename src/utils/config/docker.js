@@ -18,7 +18,7 @@ export default function getDockerArguments(server) {
   const configFile = path.join(CONF_DIR, "docker.yaml");
   const rawConfigData = readFileSync(configFile, "utf8");
   const configData = substituteEnvironmentVars(rawConfigData);
-  const servers = loadYaml(configData);
+  const servers = loadYaml(configData) ?? {};
 
   if (!server) {
     return getDefaultDockerArgs();
