@@ -12,6 +12,7 @@ const widgetMappings = {
   unifi_console: dynamic(() => import("components/widgets/unifi_console/unifi_console")),
   omada_console: dynamic(() => import("components/widgets/omada_console/omada_console")),
   glances: dynamic(() => import("components/widgets/glances/glances")),
+  beszel: dynamic(() => import("components/widgets/beszel/beszel")),
   openmeteo: dynamic(() => import("components/widgets/openmeteo/openmeteo")),
   longhorn: dynamic(() => import("components/widgets/longhorn/longhorn")),
   kubernetes: dynamic(() => import("components/widgets/kubernetes/kubernetes")),
