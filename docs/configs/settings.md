@@ -262,6 +262,19 @@ layout:
     header: false
 ```
 
+### Titles
+
+A group's header shows its name unless the layout gives it a `title`. Groups need unique names, but not unique titles, so two groups can share a title:
+
+```yaml
+layout:
+  media_nas:
+    title: Media
+    style: row
+  media_pi:
+    title: Media
+```
+
 ### Category Icons
 
 You can also add an icon to a category under the `layout` setting similar to the [options for service icons](services.md#icons), e.g.

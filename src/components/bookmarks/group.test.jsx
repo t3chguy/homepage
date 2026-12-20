@@ -69,6 +69,20 @@ describe("components/bookmarks/group", () => {
     expect(screen.getByTestId("bookmarks-list")).toHaveTextContent("count:1");
   });
 
+  it("shows the layout title in place of the group name", () => {
+    render(
+      <BookmarksGroup
+        bookmarks={{ name: "links_work", bookmarks: [{ name: "A" }] }}
+        layout={{ title: "Links" }}
+        disableCollapse={false}
+        groupsInitiallyCollapsed={false}
+      />,
+    );
+
+    expect(screen.getByText("Links")).toBeInTheDocument();
+    expect(screen.queryByText("links_work")).not.toBeInTheDocument();
+  });
+
   it("sets the panel height to 0 when initially collapsed", async () => {
     render(
       <BookmarksGroup

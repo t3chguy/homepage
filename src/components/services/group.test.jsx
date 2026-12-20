@@ -70,6 +70,19 @@ describe("components/services/group", () => {
     expect(screen.getByText("Sub")).toBeInTheDocument();
   });
 
+  it("shows the layout title in place of the group name", () => {
+    render(
+      <ServicesGroup
+        group={{ name: "media_nas", services: [{ name: "svc" }], groups: [] }}
+        layout={{ title: "Media" }}
+        groupsInitiallyCollapsed={false}
+      />,
+    );
+
+    expect(screen.getByText("Media")).toBeInTheDocument();
+    expect(screen.queryByText("media_nas")).not.toBeInTheDocument();
+  });
+
   it("sets the panel height to 0 when initially collapsed", async () => {
     render(
       <ServicesGroup
