@@ -14,6 +14,7 @@ You can also find a list of all available info widgets in the sidebar navigation
 - [Kubernetes](kubernetes.md)
 - [Logo](logo.md)
 - [Longhorn](longhorn.md)
+- [Omada Controller](omada_controller.md)
 - [OpenMeteo](openmeteo.md)
 - [OpenWeatherMap](openweathermap.md)
 - [Resources](resources.md)

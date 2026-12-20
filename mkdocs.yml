@@ -207,6 +207,7 @@ nav:
           - widgets/info/logo.md
           - widgets/info/longhorn.md
           - widgets/info/openmeteo.md
+          - widgets/info/omada_controller.md
           - widgets/info/openweathermap.md
           - widgets/info/resources.md
           - widgets/info/search.md
