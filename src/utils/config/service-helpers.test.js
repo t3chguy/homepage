@@ -295,6 +295,18 @@ describe("utils/config/service-helpers", () => {
     expect(state.logger.error).toHaveBeenCalledTimes(3);
   });
 
+  it("serviceFromLabels replaces {{server}} with the server's name", async () => {
+    const mod = await import("./service-helpers");
+
+    expect(
+      mod.serviceFromLabels(
+        { "homepage.group": "{{server}} Infra", "homepage.name": "Caddy", "homepage.href": "https://{{server}}.lan" },
+        "/caddy",
+        "nexus",
+      ),
+    ).toEqual(expect.objectContaining({ group: "nexus Infra", href: "https://nexus.lan", server: "nexus" }));
+  });
+
   describe("labelMappings", () => {
     const labelMappings = {
       name: ["glance.name", "org.opencontainers.image.title"],

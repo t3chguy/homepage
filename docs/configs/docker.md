@@ -284,6 +284,17 @@ labelMappings:
 
 Mappings apply to Docker, Docker Swarm and [Komodo](komodo.md) discovery.
 
+## Server Name in Labels
+
+`{{server}}` in a `homepage.*` label is replaced with the name of the server the container was found on: its key in `docker.yaml`, or its [Komodo](komodo.md) server or swarm name. One compose file can then serve several servers:
+
+```yaml
+labels:
+  - homepage.group={{server}} Infra
+  - homepage.name=Caddy
+  - homepage.href=https://{{server}}.example.com
+```
+
 ## Nested Groups
 
 With `nestedGroupSeparator` set in [settings.yaml](settings.md#nested-group-separator), a `homepage.group` label can place a service in a nested group:

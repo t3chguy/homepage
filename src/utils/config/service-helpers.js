@@ -166,7 +166,11 @@ export function serviceFromLabels(rawLabels, rawContainerName, serverName, insta
         type: "service",
       };
     }
+    // {{server}} is the name of the Docker server, swarm or Komodo server the container was found on
     let substitutedVal = substituteEnvironmentVars(labels[label]);
+    if (typeof substitutedVal === "string" && serverName) {
+      substitutedVal = substitutedVal.replaceAll("{{server}}", serverName);
+    }
     if (value === "widget.version" || /^widgets\[\d+\]\.version$/.test(value)) {
       substitutedVal = parseVersionForUrl(substitutedVal);
     }
