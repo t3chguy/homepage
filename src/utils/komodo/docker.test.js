@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { state, komodoRead, getKomodoConfig, containersFromConfig, serviceFromLabels } = vi.hoisted(() => {
+const { state, komodoRead, getKomodoConfig, containersFromConfig, serviceFromLabels, warn } = vi.hoisted(() => {
   const state = {};
 
   const komodoRead = vi.fn(async (config, type, params) => {
@@ -32,6 +32,7 @@ const { state, komodoRead, getKomodoConfig, containersFromConfig, serviceFromLab
   return {
     state,
     komodoRead,
+    warn: vi.fn(),
     getKomodoConfig: vi.fn(() => state.config),
     containersFromConfig: vi.fn(async () => state.configured),
     serviceFromLabels: vi.fn((labels, name, server) =>
@@ -48,7 +49,7 @@ vi.mock("utils/config/service-helpers", () => ({
   serviceFromLabels,
   hasHomepageLabels: (labels) => Object.keys(labels ?? {}).some((label) => label.startsWith("homepage.")),
 }));
-vi.mock("utils/logger", () => ({ default: () => ({ warn: vi.fn(), error: vi.fn() }) }));
+vi.mock("utils/logger", () => ({ default: () => ({ warn, error: vi.fn() }) }));
 
 import {
   getKomodoStats,
@@ -175,13 +176,22 @@ describe("utils/komodo/docker", () => {
       ]);
     });
 
-    it("does not cache a failed inspect", async () => {
+    it("retries a failed inspect after five minutes, not on every call", async () => {
       state.labels.app = new Error("forbidden");
+      state.labels.other = new Error("forbidden");
       expect((await getKomodoStatuses(nas)).statuses.app).toBeUndefined();
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0]).toEqual(expect.arrayContaining([2, "containers", "app, other", "forbidden"]));
 
       state.labels.app = { "homepage.name": "App" };
+      vi.clearAllMocks();
       vi.useFakeTimers();
       vi.setSystemTime(Date.now() + 60 * 1000);
+      expect((await getKomodoStatuses(nas)).statuses.app).toBeUndefined();
+      expect(inspectCalls("InspectContainer")).toHaveLength(0);
+      expect(warn).not.toHaveBeenCalled();
+
+      vi.setSystemTime(Date.now() + 5 * 60 * 1000);
       expect((await getKomodoStatuses(nas)).statuses.app).toEqual({ status: "running", health: "healthy" });
       vi.useRealTimers();
     });

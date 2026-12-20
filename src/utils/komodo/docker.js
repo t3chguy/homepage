@@ -11,13 +11,15 @@ const TARGETS_TTL = 30 * 1000;
 // Komodo serves lists from its own in-memory cache; this only collapses the burst of a page load
 const LIST_TTL = 5 * 1000;
 const INSPECT_CONCURRENCY = 5;
+// a failed inspect (e.g. the API user lacks the Inspect permission) is retried after this, not on every page load
+const FAILED_INSPECT_RETRY = 5 * 60 * 1000;
 const SWARM_TASK_LABEL = "com.docker.swarm.service.id";
 
 const memo = new Map();
 // labels can't change during a container's lifetime, so they are kept until the container is gone
-const containerLabelCache = new Map(); // server id -> Map(container id -> Promise<labels>)
+const containerLabelCache = new Map(); // server id -> Map(container id -> entry)
 // service labels can change in place, so the key includes updated_at
-const serviceLabelCache = new Map(); // swarm id -> Map(`${service id}:${updated_at}` -> Promise<labels>)
+const serviceLabelCache = new Map(); // swarm id -> Map(`${service id}:${updated_at}` -> entry)
 
 export function resetKomodoCaches() {
   memo.clear();
@@ -98,25 +100,44 @@ function listContainers(config, serverId) {
   );
 }
 
-async function labelsFromCache(cache, keyed, inspect) {
-  const missing = keyed.filter(({ key }) => !cache.has(key));
+// cache entries are { promise } once read, or { promise, retryAt } after a failed read
+async function labelsFromCache(cache, keyed, inspect, what) {
+  const now = Date.now();
+  const missing = keyed.filter(({ key }) => {
+    const entry = cache.get(key);
+    return !entry || (entry.retryAt && entry.retryAt <= now);
+  });
 
+  const failures = new Map(); // error message -> names
   await mapLimit(missing, INSPECT_CONCURRENCY, async ({ key, item }) => {
-    if (cache.has(key)) return;
+    const entry = cache.get(key);
+    if (entry && !(entry.retryAt && entry.retryAt <= now)) return;
     const promise = inspect(item);
-    cache.set(key, promise);
+    cache.set(key, { promise });
     try {
       await promise;
     } catch (e) {
-      cache.delete(key);
-      logger.warn("Unable to read labels for '%s': %s", item.name, e.message);
+      cache.set(key, { promise: Promise.resolve({}), retryAt: Date.now() + FAILED_INSPECT_RETRY });
+      if (!failures.has(e.message)) failures.set(e.message, []);
+      failures.get(e.message).push(item.name);
     }
+  });
+
+  failures.forEach((names, message) => {
+    logger.warn(
+      "Unable to read labels of %d %s (%s), retrying in %d minutes: %s",
+      names.length,
+      what,
+      names.slice(0, 5).join(", ") + (names.length > 5 ? ", ..." : ""),
+      FAILED_INSPECT_RETRY / 60000,
+      message,
+    );
   });
 
   const labels = new Map();
   await Promise.all(
     keyed.map(async ({ key, item }) => {
-      labels.set(item.name, (await cache.get(key)?.catch(() => null)) ?? {});
+      labels.set(item.name, (await cache.get(key)?.promise.catch(() => null)) ?? {});
     }),
   );
   return labels;
@@ -133,10 +154,14 @@ async function containerLabels(config, serverId, containers) {
     if (!present.has(key)) cache.delete(key);
   });
 
-  return labelsFromCache(cache, keyed, (container) =>
-    komodoRead(config, "InspectContainer", { server: serverId, container: container.name }).then(
-      (inspected) => inspected?.Config?.Labels ?? {},
-    ),
+  return labelsFromCache(
+    cache,
+    keyed,
+    (container) =>
+      komodoRead(config, "InspectContainer", { server: serverId, container: container.name }).then(
+        (inspected) => inspected?.Config?.Labels ?? {},
+      ),
+    "containers",
   );
 }
 
@@ -150,10 +175,14 @@ async function serviceLabels(config, swarmId, services) {
     if (!present.has(key)) cache.delete(key);
   });
 
-  return labelsFromCache(cache, keyed, (service) =>
-    komodoRead(config, "InspectSwarmService", { swarm: swarmId, service: service.id }).then(
-      (inspected) => inspected?.Spec?.Labels ?? {},
-    ),
+  return labelsFromCache(
+    cache,
+    keyed,
+    (service) =>
+      komodoRead(config, "InspectSwarmService", { swarm: swarmId, service: service.id }).then(
+        (inspected) => inspected?.Spec?.Labels ?? {},
+      ),
+    "swarm services",
   );
 }
 
