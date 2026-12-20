@@ -11,7 +11,7 @@ The `systemID` is the `id` field on the collections page of Beszel under the Poc
 
 _(Find the Beszel information widget [here](../info/beszel.md))_
 
-With `version: 2`, the widget logs in as a Beszel superuser by default. To use a regular user instead, such as one with the `readonly` role, set `superuser: false`; the user sees only the systems shared with it. Hubs that offer API keys can use one as `key` instead of `username` and `password`.
+With `version: 2`, the widget logs in as a Beszel superuser by default. To use a regular user instead, such as one with the `readonly` role, set `superuser: false`; the user sees only the systems shared with it. `key` takes a token instead of `username` and `password`: a Beszel API key on hubs that offer them, or, when password login is disabled (`DISABLE_PASSWORD_AUTH`), a token for the user made with PocketBase's _Impersonate_ action. A superuser finds it in the hub's PocketBase dashboard (`/_/`) on the user's record in the `users` collection; give it a long duration, as the token cannot be renewed and stops working when it expires or the user's password changes.
 
 Allowed fields for 'overview' mode: `["systems", "up"]`
 Allowed fields for a single system (max 4): `["name", "status", "updated", "cpu", "memory", "disk", "network", "temp", "load", "gpu", "uptime", "services", "updates", "battery", "agent"]`
@@ -30,7 +30,7 @@ widget:
   systemId: systemId # optional
   version: 2 # optional, default is 1
   superuser: false # optional, version 2 only, log in as a regular user
-  key: apikey # optional, a Beszel API key instead of username and password
+  key: token # optional, a Beszel API key or impersonation token instead of username and password
 ```
 
 ## Metrics
