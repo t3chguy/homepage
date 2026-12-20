@@ -79,7 +79,8 @@ describe("utils/komodo/docker", () => {
         { id: "s2", name: "pi", info: { state: "NotOk" } },
         { id: "s3", name: "old", info: { state: "Disabled" } },
       ],
-      swarms: [{ id: "w1", name: "cluster", info: { server_ids: ["s1", "s2"] } }],
+      // a swarm links only its manager servers
+      swarms: [{ id: "w1", name: "cluster", info: { server_ids: ["s1"] } }],
       containers: {},
       labels: {},
       swarmServices: {},
@@ -89,7 +90,7 @@ describe("utils/komodo/docker", () => {
   });
 
   describe("targets", () => {
-    it("names every enabled server and swarm as a target", async () => {
+    it("names every enabled server and swarm as a target, looking for swarm tasks on every server", async () => {
       expect(await getKomodoTargets()).toEqual({
         nas: { type: "server", id: "s1", name: "nas" },
         pi: { type: "server", id: "s2", name: "pi" },
@@ -202,12 +203,12 @@ describe("utils/komodo/docker", () => {
 
     beforeEach(() => {
       state.swarmServices.w1 = [
-        { id: "web", name: "stack_web", mode: "Replicated", running_tasks: 3, desired_tasks: 3, updated_at: "1" },
-        { id: "api", name: "stack_api", mode: "Replicated", running_tasks: 1, desired_tasks: 2, updated_at: "1" },
-        { id: "down", name: "stack_down", mode: "Replicated", running_tasks: 0, desired_tasks: 1, updated_at: "1" },
-        { id: "agent", name: "stack_agent", mode: "Global", updated_at: "1" },
-        { id: "job", name: "stack_job", mode: "Global", updated_at: "1" },
-        { id: "hidden", name: "stack_hidden", mode: "Replicated", running_tasks: 1, desired_tasks: 1 },
+        { ID: "web", Name: "stack_web", Mode: "Replicated", RunningTasks: 3, DesiredTasks: 3, UpdatedAt: "1" },
+        { ID: "api", Name: "stack_api", Mode: "Replicated", RunningTasks: 1, DesiredTasks: 2, UpdatedAt: "1" },
+        { ID: "down", Name: "stack_down", Mode: "Replicated", RunningTasks: 0, DesiredTasks: 1, UpdatedAt: "1" },
+        { ID: "agent", Name: "stack_agent", Mode: "Global", UpdatedAt: "1" },
+        { ID: "job", Name: "stack_job", Mode: "Global", UpdatedAt: "1" },
+        { ID: "hidden", Name: "stack_hidden", Mode: "Replicated", RunningTasks: 1, DesiredTasks: 1 },
       ];
       state.serviceLabels = {
         web: { "homepage.name": "Web" },
@@ -217,9 +218,9 @@ describe("utils/komodo/docker", () => {
         job: { "homepage.name": "Job" },
       };
       state.swarmTasks.w1 = [
-        { service_id: "agent", desired_state: "shutdown", state: "shutdown", container_id: "gone" },
-        { service_id: "agent", desired_state: "running", state: "running", container_id: "on-pi" },
-        { service_id: "job", desired_state: "running", state: "pending" },
+        { ServiceID: "agent", DesiredState: "shutdown", State: "shutdown", ContainerID: "gone" },
+        { ServiceID: "agent", DesiredState: "running", State: "running", ContainerID: "on-pi" },
+        { ServiceID: "job", DesiredState: "running", State: "pending" },
       ];
       // the agent task runs on another node than the first one
       state.containers.s2 = [{ id: "on-pi", name: "stack_agent.x", state: "running", health: "healthy", stats }];
@@ -243,7 +244,7 @@ describe("utils/komodo/docker", () => {
 
       vi.useFakeTimers();
       vi.setSystemTime(Date.now() + 60 * 1000);
-      state.swarmServices.w1[0] = { ...state.swarmServices.w1[0], updated_at: "2" };
+      state.swarmServices.w1[0] = { ...state.swarmServices.w1[0], UpdatedAt: "2" };
       await getKomodoStatuses(cluster);
       vi.useRealTimers();
 
@@ -277,7 +278,7 @@ describe("utils/komodo/docker", () => {
         "stack_web.1.abc": { "homepage.name": "Task", "com.docker.swarm.service.id": "web" },
       };
       state.containers.s2 = new Error("unreachable");
-      state.swarmServices.w1 = [{ id: "web", name: "stack_web", mode: "Replicated" }];
+      state.swarmServices.w1 = [{ ID: "web", Name: "stack_web", Mode: "Replicated" }];
       state.serviceLabels = { web: { "homepage.name": "Web" } };
     });
 

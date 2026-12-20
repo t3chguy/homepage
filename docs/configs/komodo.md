@@ -27,7 +27,7 @@ tags: homepage # optional, only use servers and swarms with these tags
 Create a service user for Homepage in Komodo, with an API key, and give it these permissions on the servers and swarms Homepage should see:
 
 - **Read**, to list containers, swarm services and tasks.
-- **Inspect**, to read the labels Komodo leaves out of its container list.
+- **Inspect**, to read the labels Komodo leaves out of its container list. Without it, Homepage logs a warning and tries again every five minutes.
 
 !!! warning
 
@@ -37,7 +37,7 @@ Create a service user for Homepage in Komodo, with an API key, and give it these
 
 A Komodo swarm's name works as a `server` for its swarm services, as `swarm: true` does in `docker.yaml`. Put the `homepage.*` labels on the service (`deploy.labels` in a compose file); discovery on a node's server skips swarm task containers.
 
-Add every node of the swarm to Komodo as a server: container health and stats for a service come from the node running its task.
+Add every node of the swarm to Komodo as a server: container health and stats for a service come from the node running its task, which need not be a server linked to the swarm. With `tags`, tag the nodes' servers too.
 
 ## Refresh
 

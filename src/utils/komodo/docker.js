@@ -55,6 +55,28 @@ function asArray(value) {
   return Array.isArray(value) ? value : [];
 }
 
+// Komodo passes Docker's swarm service and task list items through with Docker's PascalCase keys
+function swarmService(raw) {
+  return {
+    id: raw.ID ?? raw.id,
+    name: raw.Name ?? raw.name,
+    mode: raw.Mode ?? raw.mode,
+    running_tasks: raw.RunningTasks ?? raw.running_tasks,
+    desired_tasks: raw.DesiredTasks ?? raw.desired_tasks,
+    replicas: raw.Replicas ?? raw.replicas,
+    updated_at: raw.UpdatedAt ?? raw.updated_at,
+  };
+}
+
+function swarmTask(raw) {
+  return {
+    service_id: raw.ServiceID ?? raw.service_id,
+    container_id: raw.ContainerID ?? raw.container_id,
+    state: raw.State ?? raw.state,
+    desired_state: raw.DesiredState ?? raw.desired_state,
+  };
+}
+
 // Komodo servers and swarms, keyed by name: each name works as a homepage `server`
 export async function getKomodoTargets() {
   const config = getKomodoConfig();
@@ -71,17 +93,19 @@ export async function getKomodoTargets() {
     ]);
 
     const targets = {};
-    asArray(servers)
-      .filter((server) => server.info?.state !== "Disabled")
-      .forEach((server) => {
-        targets[server.name] = { type: "server", id: server.id, name: server.name };
-      });
+    const enabledServers = asArray(servers).filter((server) => server.info?.state !== "Disabled");
+    enabledServers.forEach((server) => {
+      targets[server.name] = { type: "server", id: server.id, name: server.name };
+    });
+    // a swarm links only its manager servers, but its tasks run on any node: look for task containers on every server
+    const allServerIds = enabledServers.map((server) => server.id);
     asArray(swarms).forEach((swarm) => {
       if (targets[swarm.name]) {
         logger.warn("Komodo server and swarm share the name '%s', using the server", swarm.name);
         return;
       }
-      targets[swarm.name] = { type: "swarm", id: swarm.id, name: swarm.name, serverIds: swarm.info?.server_ids ?? [] };
+      const serverIds = [...new Set([...(swarm.info?.server_ids ?? []), ...allServerIds])];
+      targets[swarm.name] = { type: "swarm", id: swarm.id, name: swarm.name, serverIds };
     });
 
     return targets;
@@ -195,12 +219,12 @@ async function serverState(config, target) {
 async function swarmState(config, target) {
   const [services, tasks, containerLists] = await Promise.all([
     cached(`swarm-services:${target.id}`, LIST_TTL, async () =>
-      asArray(await komodoRead(config, "ListSwarmServices", { swarm: target.id })),
+      asArray(await komodoRead(config, "ListSwarmServices", { swarm: target.id })).map(swarmService),
     ),
     cached(`swarm-tasks:${target.id}`, LIST_TTL, async () =>
-      asArray(await komodoRead(config, "ListSwarmTasks", { swarm: target.id })),
+      asArray(await komodoRead(config, "ListSwarmTasks", { swarm: target.id })).map(swarmTask),
     ),
-    // containers on every node, so tasks resolve wherever they run
+    // containers on every server, so tasks resolve on whichever node they run
     Promise.all(target.serverIds.map((serverId) => listContainers(config, serverId).catch(() => []))),
   ]);
 
