@@ -1,6 +1,7 @@
 import { promises as fs } from "fs";
 import path from "path";
 
+import { servicesFromBeszel } from "utils/beszel/discovery";
 import checkAndCopyConfig, { CONF_DIR, getSettings, substituteEnvironmentVars } from "utils/config/config";
 import {
   assignGroupPaths,
@@ -81,6 +82,7 @@ export async function widgetsResponse() {
 export async function servicesResponse() {
   let discoveredDockerServices;
   let discoveredKubernetesServices;
+  let discoveredBeszelServices;
   let configuredServices;
   let initialSettings;
 
@@ -93,6 +95,14 @@ export async function servicesResponse() {
     console.error("Failed to discover services, please check docker.yaml for errors or remove example entries.");
     if (e) console.error(e.toString());
     discoveredDockerServices = [];
+  }
+
+  try {
+    discoveredBeszelServices = cleanServiceGroups(await servicesFromBeszel());
+  } catch (e) {
+    console.error("Failed to discover Beszel systems, please check beszel.yaml for errors.");
+    if (e) console.error(e.toString());
+    discoveredBeszelServices = [];
   }
 
   try {
@@ -121,7 +131,7 @@ export async function servicesResponse() {
 
   const merged = mergeServiceGroups({
     configured: configuredServices,
-    discovered: [discoveredDockerServices, discoveredKubernetesServices],
+    discovered: [discoveredDockerServices, discoveredKubernetesServices, discoveredBeszelServices],
     layout: initialSettings.layout,
     separator: initialSettings.nestedGroupSeparator,
   });

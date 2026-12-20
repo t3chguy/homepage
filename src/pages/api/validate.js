@@ -5,6 +5,7 @@ import createLogger from "utils/logger";
 const configs = [
   "docker.yaml",
   "komodo.yaml",
+  "beszel.yaml",
   "settings.yaml",
   "services.yaml",
   "bookmarks.yaml",

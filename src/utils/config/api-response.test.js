@@ -35,6 +35,8 @@ vi.mock("utils/config/yaml", () => ({ loadYaml: yaml.load }));
 vi.mock("utils/config/config", () => config);
 vi.mock("utils/config/widget-helpers", () => widgetHelpers);
 vi.mock("utils/config/service-helpers", () => serviceHelpers);
+const { servicesFromBeszel } = vi.hoisted(() => ({ servicesFromBeszel: vi.fn(async () => []) }));
+vi.mock("utils/beszel/discovery", () => ({ servicesFromBeszel }));
 vi.mock("utils/logger", () => ({ default: () => ({ warn: vi.fn(), debug: vi.fn(), error: vi.fn() }) }));
 
 import { bookmarksResponse, servicesResponse, widgetsResponse } from "./api-response";
@@ -128,6 +130,21 @@ describe("utils/config/api-response", () => {
     const groups = await servicesResponse();
     expect(groups.map((g) => g.name)).toEqual(["GroupA"]);
     expect(groups[0].services.map((s) => s.name)).toEqual(["d", "c", "a", "b"]);
+  });
+
+  it("servicesResponse adds discovered Beszel systems and points their widgets at the group path", async () => {
+    serviceHelpers.servicesFromDocker.mockResolvedValueOnce([]);
+    serviceHelpers.servicesFromKubernetes.mockResolvedValueOnce([]);
+    serviceHelpers.servicesFromConfig.mockResolvedValueOnce([]);
+    servicesFromBeszel.mockResolvedValueOnce([
+      { name: "Servers", services: [{ name: "nas", weight: 0, widget: { type: "beszel" } }], groups: [] },
+    ]);
+    config.getSettings.mockResolvedValueOnce({});
+
+    const groups = await servicesResponse();
+
+    expect(groups.map((g) => g.name)).toEqual(["Servers"]);
+    expect(groups[0].services[0].widget.service_group).toBe("Servers");
   });
 
   it("servicesResponse logs when no docker services are discovered", async () => {

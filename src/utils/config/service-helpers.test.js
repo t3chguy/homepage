@@ -79,6 +79,8 @@ vi.mock("utils/config/kubernetes", () => kubeCfg);
 vi.mock("utils/kubernetes/export", () => ({ default: kubeApi }));
 const { servicesFromKomodo } = vi.hoisted(() => ({ servicesFromKomodo: vi.fn(async () => []) }));
 vi.mock("utils/komodo/docker", () => ({ servicesFromKomodo }));
+const { servicesFromBeszel } = vi.hoisted(() => ({ servicesFromBeszel: vi.fn(async () => []) }));
+vi.mock("utils/beszel/discovery", () => ({ servicesFromBeszel }));
 
 vi.mock("utils/logger", () => ({
   // Keep a stable logger instance so tests don't depend on module re-imports.
@@ -949,6 +951,22 @@ describe("utils/config/service-helpers", () => {
     expect(await mod.getServiceItem("Docker/UptimeKuma", "Uptime Kuma")).toEqual(
       expect.objectContaining({ container: "kuma" }),
     );
+  });
+
+  it("getServiceItem finds a discovered Beszel system with its widget", async () => {
+    state.servicesYaml = [];
+    state.dockerYaml = {};
+    servicesFromBeszel.mockResolvedValueOnce([
+      {
+        name: "Servers",
+        services: [{ name: "nas", widget: { type: "beszel", url: "http://beszel", key: "token", systemId: "nas" } }],
+        groups: [],
+      },
+    ]);
+
+    const mod = await import("./service-helpers");
+
+    expect(await mod.default("Servers", "nas")).toEqual(expect.objectContaining({ key: "token", systemId: "nas" }));
   });
 
   it("getServiceItem returns false when the service cannot be found anywhere", async () => {

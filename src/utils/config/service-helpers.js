@@ -3,6 +3,7 @@ import path from "path";
 
 import Docker from "dockerode";
 
+import { servicesFromBeszel } from "utils/beszel/discovery";
 import checkAndCopyConfig, { CONF_DIR, getSettings, substituteEnvironmentVars } from "utils/config/config";
 import getDockerArguments from "utils/config/docker";
 import { getKubeConfig } from "utils/config/kubernetes";
@@ -863,14 +864,15 @@ export async function getServiceItem(group, service) {
   if (configuredEntry) return configuredEntry;
 
   // discovered services are placed as on the page: merged with services.yaml and the layout
-  const [dockerServices, kubernetesServices] = await Promise.all([
+  const [dockerServices, kubernetesServices, beszelServices] = await Promise.all([
     servicesFromDocker(),
     servicesFromKubernetes().catch(() => []),
+    servicesFromBeszel().catch(() => []),
   ]);
   const { layout, nestedGroupSeparator } = getSettings();
   const merged = mergeServiceGroups({
     configured: configuredServices,
-    discovered: [dockerServices, kubernetesServices],
+    discovered: [dockerServices, kubernetesServices, beszelServices],
     layout,
     separator: nestedGroupSeparator,
   });
