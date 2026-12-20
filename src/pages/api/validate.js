@@ -2,7 +2,15 @@ import { withAuth } from "utils/auth";
 import checkAndCopyConfig from "utils/config/config";
 import createLogger from "utils/logger";
 
-const configs = ["docker.yaml", "settings.yaml", "services.yaml", "bookmarks.yaml", "kubernetes.yaml", "proxmox.yaml"];
+const configs = [
+  "docker.yaml",
+  "komodo.yaml",
+  "settings.yaml",
+  "services.yaml",
+  "bookmarks.yaml",
+  "kubernetes.yaml",
+  "proxmox.yaml",
+];
 const logger = createLogger("configValidationHandler");
 
 async function handler(req, res) {

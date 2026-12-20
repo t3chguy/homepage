@@ -48,6 +48,7 @@ describe("pages/api/hash", () => {
 
     const configs = [
       "docker.yaml",
+      "komodo.yaml",
       "settings.yaml",
       "services.yaml",
       "bookmarks.yaml",

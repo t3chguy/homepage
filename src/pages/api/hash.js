@@ -7,6 +7,7 @@ import checkAndCopyConfig, { CONF_DIR } from "utils/config/config";
 
 const configs = [
   "docker.yaml",
+  "komodo.yaml",
   "settings.yaml",
   "services.yaml",
   "bookmarks.yaml",
