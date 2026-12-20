@@ -265,6 +265,25 @@ labels:
   - homepage.description=Media server
 ```
 
+## Mapping Other Labels
+
+`labelMappings` in [settings.yaml](settings.md#label-mappings) reads other labels your containers already carry as `homepage.*` labels. Each `homepage` label lists the labels to read in order, and the first one present is used:
+
+```yaml
+labelMappings:
+  name: [glance.name, org.opencontainers.image.title]
+  group: com.docker.compose.project
+  href: glance.url
+  icon: glance.icon
+  description: [glance.description, org.opencontainers.image.description]
+```
+
+- A `homepage.*` label set on the container, including one for this [instance](#multiple-homepage-instances), always wins over a mapped one.
+- Keys are written without the `homepage.` prefix, and can be any label path, e.g. `widget.type`.
+- A container is discovered from mapped labels alone only when they give it both a `name` and a `group`.
+
+Mappings apply to Docker, Docker Swarm and [Komodo](komodo.md) discovery.
+
 ## Ordering
 
 As of v0.6.4 discovered services can include an optional `weight` field to determine sorting such that:

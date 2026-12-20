@@ -667,6 +667,16 @@ For example:
 instanceName: public
 ```
 
+## Label Mappings
+
+Other container labels automatic docker service discovery reads as `homepage.*` labels, the first present of each list winning. See [Mapping Other Labels](docker.md#mapping-other-labels).
+
+```yaml
+labelMappings:
+  name: [glance.name, org.opencontainers.image.title]
+  group: com.docker.compose.project
+```
+
 ## Hide Widget Error Messages
 
 Hide the visible API error messages either globally in `settings.yaml`:
