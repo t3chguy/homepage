@@ -58,6 +58,7 @@ import {
   getKomodoTargets,
   resetKomodoCaches,
   servicesFromKomodo,
+  warmKomodoCaches,
 } from "./docker";
 
 const stats = { cpu_perc: "10.00%", mem_usage: "1MiB / 1GiB", net_io: "1kB / 2kB" };
@@ -195,6 +196,26 @@ describe("utils/komodo/docker", () => {
       vi.setSystemTime(Date.now() + 5 * 60 * 1000);
       expect((await getKomodoStatuses(nas)).statuses.app).toEqual({ status: "running", health: "healthy" });
       vi.useRealTimers();
+    });
+  });
+
+  describe("warming", () => {
+    it("reads every server's labels ahead of the first page load", async () => {
+      state.containers.s1 = [{ id: "c1", name: "app", state: "running" }];
+      state.labels = { app: { "homepage.name": "App" } };
+
+      expect(await warmKomodoCaches()).toBe(true);
+      expect(inspectCalls("InspectContainer")).toHaveLength(1);
+
+      vi.clearAllMocks();
+      await getKomodoStatuses({ type: "server", id: "s1", name: "nas" });
+      expect(inspectCalls("InspectContainer")).toHaveLength(0);
+    });
+
+    it("does nothing without komodo.yaml", async () => {
+      state.config = null;
+      expect(await warmKomodoCaches()).toBe(false);
+      expect(komodoRead).not.toHaveBeenCalled();
     });
   });
 

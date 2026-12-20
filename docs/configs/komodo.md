@@ -41,4 +41,4 @@ Add every node of the swarm to Komodo as a server: container health and stats fo
 
 ## Refresh
 
-Komodo collects container stats on its own schedule (Periphery's `container_stats_polling_rate`), so stats refresh at that rate. Labels are read once per container, and again when a swarm service is updated.
+Komodo collects container stats on its own schedule (Periphery's `container_stats_polling_rate`), so stats refresh at that rate. Labels are read once per container, and again when a swarm service is updated. Homepage reads Komodo in the background from start-up and every minute after, so new containers' labels are usually read before a page asks for them.

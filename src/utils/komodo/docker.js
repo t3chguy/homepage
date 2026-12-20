@@ -15,11 +15,16 @@ const INSPECT_CONCURRENCY = 5;
 const FAILED_INSPECT_RETRY = 5 * 60 * 1000;
 const SWARM_TASK_LABEL = "com.docker.swarm.service.id";
 
-const memo = new Map();
-// labels can't change during a container's lifetime, so they are kept until the container is gone
-const containerLabelCache = new Map(); // server id -> Map(container id -> entry)
-// service labels can change in place, so the key includes updated_at
-const serviceLabelCache = new Map(); // swarm id -> Map(`${service id}:${updated_at}` -> entry)
+// kept on globalThis: Next.js may load this module once per route and once for instrumentation,
+// and they should all share, and be warmed through, one cache
+const caches = (globalThis.__homepageKomodoCaches ??= {
+  memo: new Map(),
+  // labels can't change during a container's lifetime, so they are kept until the container is gone
+  containerLabelCache: new Map(), // server id -> Map(container id -> entry)
+  // service labels can change in place, so the key includes updated_at
+  serviceLabelCache: new Map(), // swarm id -> Map(`${service id}:${updated_at}` -> entry)
+});
+const { memo, containerLabelCache, serviceLabelCache } = caches;
 
 export function resetKomodoCaches() {
   memo.clear();
@@ -237,6 +242,23 @@ async function swarmState(config, target) {
   const labels = await serviceLabels(config, target.id, named);
 
   return { services: named, tasks, containersById, labels };
+}
+
+// lists every server and swarm and reads the labels of new containers and services, so page
+// loads find them cached; false without komodo.yaml
+export async function warmKomodoCaches() {
+  const config = getKomodoConfig();
+  if (!config) return false;
+
+  const targets = await getKomodoTargets();
+  await Promise.all(
+    Object.values(targets).map((target) =>
+      (target.type === "swarm" ? swarmState(config, target) : serverState(config, target)).catch((e) => {
+        logger.debug("Unable to warm Komodo %s '%s': %s", target.type, target.name, e.message);
+      }),
+    ),
+  );
+  return true;
 }
 
 function statusEntry(state, health) {

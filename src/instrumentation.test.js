@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const { startKomodoWarmup } = vi.hoisted(() => ({ startKomodoWarmup: vi.fn() }));
+vi.mock("utils/komodo/warmup", () => ({ startKomodoWarmup }));
+
 describe("instrumentation", () => {
   const originalEnv = process.env;
 
@@ -15,6 +18,18 @@ describe("instrumentation", () => {
 
   afterEach(() => {
     process.env = originalEnv;
+  });
+
+  it("starts reading Komodo in the background in the Node.js runtime only", async () => {
+    const { register } = await import("./instrumentation");
+
+    await register();
+    expect(startKomodoWarmup).toHaveBeenCalledTimes(1);
+
+    startKomodoWarmup.mockClear();
+    process.env.NEXT_RUNTIME = "edge";
+    await register();
+    expect(startKomodoWarmup).not.toHaveBeenCalled();
   });
 
   it("maps HOMEPAGE_* auth envs to their NextAuth equivalents", async () => {
