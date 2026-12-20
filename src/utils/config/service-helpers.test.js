@@ -536,6 +536,47 @@ describe("utils/config/service-helpers", () => {
     expect(state.logger.error).toHaveBeenCalled();
   });
 
+  it("cleanServiceGroups keeps Beszel metric options only for metric widgets", async () => {
+    const { cleanServiceGroups } = await import("./service-helpers");
+
+    const cleaned = cleanServiceGroups([
+      {
+        name: "Core",
+        services: [
+          {
+            name: "metric",
+            widgets: [
+              {
+                type: "beszel",
+                systemId: "nas",
+                metric: "network:eth0",
+                refreshInterval: 30000,
+                pointsLimit: 30,
+                chartMin: 0,
+                chartMax: 10,
+              },
+              { type: "beszel", systemId: "nas", metric: "cpu", chart: false },
+              { type: "beszel", systemId: "nas", refreshInterval: 30000 },
+            ],
+          },
+        ],
+      },
+    ]);
+
+    const [network, cpu, summary] = cleaned[0].services[0].widgets;
+    expect(network).toMatchObject({
+      metric: "network:eth0",
+      chart: true,
+      refreshInterval: 30000,
+      pointsLimit: 30,
+      chartMin: 0,
+      chartMax: 10,
+    });
+    expect(cpu).toMatchObject({ metric: "cpu", chart: false });
+    expect(summary.metric).toBeUndefined();
+    expect(summary.chart).toBeUndefined();
+  });
+
   it("cleanServiceGroups applies widget-type specific mappings for commonly used widgets", async () => {
     const mod = await import("./service-helpers");
     const { cleanServiceGroups } = mod;

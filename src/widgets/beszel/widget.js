@@ -17,6 +17,10 @@ const widget = {
     systems: {
       endpoint: "collections/systems/records?page=1&perPage=500&sort=%2Bcreated",
     },
+    // built by the proxy from the widget's systemId
+    stats: {
+      endpoint: "stats",
+    },
   },
 };
 

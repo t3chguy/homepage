@@ -141,4 +141,28 @@ describe("widgets/beszel/proxy", () => {
     expect(httpProxy.mock.calls[2][1].headers.Authorization).toBe("Bearer new");
     expect(res.send).toHaveBeenCalledWith(Buffer.from(JSON.stringify({ items: [1] })));
   });
+
+  it("builds the stats endpoint from the widget's systemId and pointsLimit", async () => {
+    cache.put("beszelProxyHandler__token.svc", "t");
+    getServiceWidget.mockResolvedValue({ type: "beszel", url: "http://beszel", systemId: "nas", pointsLimit: 30 });
+    httpProxy.mockResolvedValueOnce([200, "application/json", Buffer.from(JSON.stringify({ items: [1] }))]);
+
+    const req = { query: { group: "g", service: "svc", endpoint: "stats", index: "0" } };
+    await beszelProxyHandler(req, createMockRes());
+
+    const url = decodeURIComponent(httpProxy.mock.calls[0][0].toString());
+    expect(url).toContain("http://beszel/collections/system_stats/records?filter=type='1m'");
+    expect(url).toContain("system.name='nas'");
+    expect(url).toContain("perPage=30");
+  });
+
+  it("rejects stats without a systemId", async () => {
+    getServiceWidget.mockResolvedValue({ type: "beszel", url: "http://beszel" });
+    const res = createMockRes();
+
+    await beszelProxyHandler({ query: { group: "g", service: "svc", endpoint: "stats", index: "0" } }, res);
+
+    expect(res.statusCode).toBe(400);
+    expect(httpProxy).not.toHaveBeenCalled();
+  });
 });

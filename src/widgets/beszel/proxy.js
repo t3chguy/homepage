@@ -1,4 +1,4 @@
-import beszelRequest, { tokenCacheKey } from "utils/beszel/client";
+import beszelRequest, { statsEndpoint, tokenCacheKey } from "utils/beszel/client";
 import getServiceWidget from "utils/config/service-helpers";
 import createLogger from "utils/logger";
 import widgets from "widgets/widgets";
@@ -16,7 +16,13 @@ export default async function beszelProxyHandler(req, res) {
     }
 
     if (widget) {
-      const [status, data] = await beszelRequest(widgets[widget.type], widget, endpoint, `${tokenCacheKey}.${service}`);
+      if (endpoint === "stats" && !widget.systemId) {
+        return res.status(400).json({ error: { message: "systemId is required for Beszel metrics" } });
+      }
+
+      // stats is built here from the widget's own systemId, never from the request
+      const path = endpoint === "stats" ? statsEndpoint(widget.systemId, widget.pointsLimit ?? 15) : endpoint;
+      const [status, data] = await beszelRequest(widgets[widget.type], widget, path, `${tokenCacheKey}.${service}`);
 
       if (status !== 200) {
         return res.status(status).send(data);

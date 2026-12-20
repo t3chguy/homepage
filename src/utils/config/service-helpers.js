@@ -561,6 +561,14 @@ export function cleanServiceGroups(groups) {
 
         if (type === "beszel") {
           if (systemId) widget.systemId = systemId;
+          if (metric) {
+            widget.metric = metric;
+            widget.chart = chart !== undefined ? chart : true;
+            if (refreshInterval) widget.refreshInterval = refreshInterval;
+            if (pointsLimit) widget.pointsLimit = pointsLimit;
+            if (chartMin !== undefined) widget.chartMin = chartMin;
+            if (chartMax !== undefined) widget.chartMax = chartMax;
+          }
         }
 
         if (type === "coinmarketcap") {

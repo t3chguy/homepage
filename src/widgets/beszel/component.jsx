@@ -2,13 +2,16 @@ import Block from "components/services/widget/block";
 import Container from "components/services/widget/container";
 import { useTranslation } from "next-i18next/pages";
 
+import Info from "./info";
+import Metric from "./metric";
+
 import useWidgetAPI from "utils/proxy/use-widget-api";
 import withWidgetFields from "utils/widget-fields";
 
 const SUMMARY_FIELDS = ["systems", "up"];
 const SYSTEM_FIELDS = ["name", "status", "cpu", "memory"];
 
-export default function Component({ service: configuredService }) {
+function Summary({ service: configuredService }) {
   const { t } = useTranslation();
 
   const defaultFields = configuredService.widget.systemId ? SYSTEM_FIELDS : SUMMARY_FIELDS;
@@ -118,4 +121,11 @@ export default function Component({ service: configuredService }) {
       <Block label="beszel.up" value={`${upTotal} / ${systems.totalItems}`} />
     </Container>
   );
+}
+
+export default function Component({ service }) {
+  const { metric } = service.widget;
+  if (metric === "info") return <Info service={service} />;
+  if (metric) return <Metric service={service} />;
+  return <Summary service={service} />;
 }
