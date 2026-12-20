@@ -292,6 +292,32 @@ describe("widgets/omada/proxy", () => {
     expect(res.body.error.data).toEqual({ errorCode: 1, msg: "nope" });
   });
 
+  it("returns an error when login fails with a negative errorCode, e.g. wrong credentials", async () => {
+    getServiceWidget.mockResolvedValue({ url: "http://omada", username: "u", password: "p", site: "Default" });
+
+    httpProxy
+      .mockResolvedValueOnce([
+        200,
+        "application/json",
+        JSON.stringify({ result: { omadacId: "cid", controllerVer: "4.5.6" } }),
+      ])
+      .mockResolvedValueOnce([
+        200,
+        "application/json",
+        Buffer.from(JSON.stringify({ errorCode: -30109, msg: "Invalid username or password." })),
+      ]);
+
+    const req = { query: { group: "g", service: "svc", index: "0" } };
+    const res = createMockRes();
+
+    await omadaProxyHandler(req, res);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body.error.message).toBe("Error logging in to Omada controller");
+    expect(res.body.error.url).toBe("http://omada/api/v2/login");
+    expect(res.body.error.data).toEqual({ errorCode: -30109, msg: "Invalid username or password." });
+  });
+
   it.each([
     { errorCode: 2, msg: "bad" },
     { errorCode: 0, msg: "bad", result: null },

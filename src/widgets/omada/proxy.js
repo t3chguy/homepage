@@ -14,8 +14,13 @@ function getSessionCacheId(group, service, index) {
   return [sessionCacheKey, group, service, index ?? "0"].join(".");
 }
 
+// Omada reports failures with a non-zero errorCode, negative for e.g. wrong credentials (-30109) or an expired session
+function isOmadaError(responseData) {
+  return Boolean(responseData?.errorCode);
+}
+
 function shouldRetryWithFreshSession(status, responseData, attempt, usedCachedSession) {
-  return attempt === 0 && usedCachedSession && (status === 401 || status === 403 || responseData?.errorCode > 0);
+  return attempt === 0 && usedCachedSession && (status === 401 || status === 403 || isOmadaError(responseData));
 }
 
 function getCookieHeader(responseHeaders) {
@@ -177,7 +182,7 @@ export default async function omadaProxyHandler(req, res) {
               sessionCacheId,
             );
 
-            if (loginStatus !== 200 || loginResponseData.errorCode > 0) {
+            if (loginStatus !== 200 || isOmadaError(loginResponseData)) {
               return res.status(loginStatus).json({
                 error: { message: "Error logging in to Omada controller", url: loginUrl, data: loginResponseData },
               });
@@ -291,7 +296,7 @@ export default async function omadaProxyHandler(req, res) {
             });
 
             const switchResponseData = JSON.parse(data);
-            if (status !== 200 || switchResponseData.errorCode > 0) {
+            if (status !== 200 || isOmadaError(switchResponseData)) {
               logger.error(`HTTP ${status} getting sites list: ${data}`);
               if (shouldRetryWithFreshSession(status, switchResponseData, attempt, usedCachedSession)) {
                 cache.del(sessionCacheId);
@@ -313,7 +318,7 @@ export default async function omadaProxyHandler(req, res) {
 
             siteResponseData = JSON.parse(data);
 
-            if (status !== 200 || siteResponseData.errorCode > 0) {
+            if (status !== 200 || isOmadaError(siteResponseData)) {
               if (shouldRetryWithFreshSession(status, siteResponseData, attempt, usedCachedSession)) {
                 cache.del(sessionCacheId);
                 session = null;
@@ -338,7 +343,7 @@ export default async function omadaProxyHandler(req, res) {
 
             siteResponseData = JSON.parse(data);
 
-            if (status !== 200 || siteResponseData.errorCode > 0) {
+            if (status !== 200 || isOmadaError(siteResponseData)) {
               logger.debug(`HTTP ${status} getting stats for site ${widget.site} with message ${siteResponseData.msg}`);
               if (shouldRetryWithFreshSession(status, siteResponseData, attempt, usedCachedSession)) {
                 cache.del(sessionCacheId);
@@ -364,7 +369,7 @@ export default async function omadaProxyHandler(req, res) {
             });
             const alertResponseData = JSON.parse(data);
 
-            if (status !== 200 || alertResponseData.errorCode > 0) {
+            if (status !== 200 || isOmadaError(alertResponseData)) {
               if (shouldRetryWithFreshSession(status, alertResponseData, attempt, usedCachedSession)) {
                 cache.del(sessionCacheId);
                 session = null;
