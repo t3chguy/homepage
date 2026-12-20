@@ -35,6 +35,7 @@ export async function getDockerStats(server) {
     // not in docker.yaml: try the Komodo server or swarm of that name
     const komodoTarget = await getKomodoTarget(server);
     if (komodoTarget) return getKomodoStats(komodoTarget);
+    return { error: `Unknown Docker server '${server}'` };
   }
   const docker = new Docker(dockerArgs.conn);
 

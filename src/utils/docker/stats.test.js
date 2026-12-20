@@ -28,7 +28,11 @@ vi.mock("dockerode", () => ({ default: DockerCtor }));
 vi.mock("utils/config/docker", () => ({ default: getDockerArguments }));
 vi.mock("utils/config/service-helpers", () => ({ containersFromConfig, hasHomepageLabels }));
 vi.mock("utils/config/config", () => ({ getSettings }));
-vi.mock("utils/komodo/docker", () => ({ getKomodoTarget: vi.fn(async () => null), getKomodoStats: vi.fn() }));
+const { getKomodoTarget, getKomodoStats } = vi.hoisted(() => ({
+  getKomodoTarget: vi.fn(async () => null),
+  getKomodoStats: vi.fn(),
+}));
+vi.mock("utils/komodo/docker", () => ({ getKomodoTarget, getKomodoStats }));
 
 import { getDockerStats } from "./stats";
 
@@ -107,6 +111,23 @@ describe("utils/docker/stats", () => {
     await getDockerStats("local");
 
     expect(hasHomepageLabels).toHaveBeenCalledWith({ "glance.name": "App" }, "public", labelMappings);
+  });
+
+  it("uses the Komodo server or swarm of a name docker.yaml lacks", async () => {
+    state.dockerArgs = null;
+    const target = { type: "server", id: "s1", name: "nas" };
+    getKomodoTarget.mockResolvedValueOnce(target);
+    getKomodoStats.mockResolvedValueOnce({ stats: { app: { cpu: 1 } } });
+
+    expect(await getDockerStats("nas")).toEqual({ stats: { app: { cpu: 1 } } });
+    expect(getKomodoTarget).toHaveBeenCalledWith("nas");
+    expect(getKomodoStats).toHaveBeenCalledWith(target);
+  });
+
+  it("reports a server that is neither in docker.yaml nor Komodo", async () => {
+    state.dockerArgs = null;
+
+    expect(await getDockerStats("missing")).toEqual({ error: "Unknown Docker server 'missing'" });
   });
 
   it("does not collect stats for containers that are not running", async () => {
