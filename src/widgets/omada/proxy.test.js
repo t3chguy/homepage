@@ -2,12 +2,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import createMockRes from "test-utils/create-mock-res";
 
-const { httpProxy, getServiceWidget, cache, logger } = vi.hoisted(() => {
+const { httpProxy, getServiceWidget, getPrivateWidgetOptions, cache, logger } = vi.hoisted(() => {
   const store = new Map();
 
   return {
     httpProxy: vi.fn(),
     getServiceWidget: vi.fn(),
+    getPrivateWidgetOptions: vi.fn(),
     cache: {
       get: vi.fn((k) => store.get(k)),
       put: vi.fn((k, v) => store.set(k, v)),
@@ -27,6 +28,9 @@ vi.mock("utils/logger", () => ({
 vi.mock("utils/config/service-helpers", () => ({
   default: getServiceWidget,
 }));
+vi.mock("utils/config/widget-helpers", () => ({
+  getPrivateWidgetOptions,
+}));
 vi.mock("utils/proxy/http", () => ({
   httpProxy,
 }));
@@ -42,7 +46,113 @@ describe("widgets/omada/proxy", () => {
     vi.clearAllMocks();
     httpProxy.mockReset();
     getServiceWidget.mockReset();
+    getPrivateWidgetOptions.mockReset();
     cache._reset();
+  });
+
+  describe("info widget", () => {
+    const infoReq = (query = { index: 0, site: "Home" }) => ({
+      query: { group: "omada_console", service: "omada_console", endpoint: "api/info", query: JSON.stringify(query) },
+    });
+
+    function mockInfoWidgetFlow({ overview, devices }) {
+      httpProxy
+        .mockResolvedValueOnce([
+          200,
+          "application/json",
+          JSON.stringify({ result: { omadacId: "cid", controllerVer: "6.3.0" } }),
+        ])
+        .mockResolvedValueOnce([
+          200,
+          "application/json",
+          Buffer.from(JSON.stringify({ errorCode: 0, result: { token: "t" } })),
+          { "set-cookie": ["TPOMADA_SESSIONID=sid; Path=/; HttpOnly"] },
+        ])
+        .mockResolvedValueOnce([
+          200,
+          "application/json",
+          JSON.stringify({ errorCode: 0, result: { data: [{ name: "Home", id: "siteid" }] } }),
+        ])
+        .mockResolvedValueOnce([200, "application/json", JSON.stringify({ errorCode: 0, result: overview })])
+        .mockResolvedValueOnce([200, "application/json", JSON.stringify({ errorCode: 0, result: { alertNum: 1 } })]);
+
+      if (devices instanceof Error) {
+        httpProxy.mockRejectedValueOnce(devices);
+      } else {
+        httpProxy.mockResolvedValueOnce([200, "application/json", JSON.stringify({ errorCode: 0, result: devices })]);
+      }
+    }
+
+    const overview = {
+      totalClientNum: 78,
+      wiredClientNum: 23,
+      wirelessClientNum: 55,
+      connectedApNum: 3,
+      connectedGatewayNum: 1,
+      connectedSwitchNum: 3,
+      gatewayName: "Gateway",
+      wanPortInfos: [
+        { port: 1, name: "WAN1", status: 1 },
+        { port: 2, name: "WAN/LAN2", status: 0 },
+      ],
+    };
+
+    it("reads private options from widgets.yaml and adds gateway, WAN and client details", async () => {
+      getPrivateWidgetOptions.mockResolvedValue({ url: "http://omada", username: "u", password: "p" });
+      mockInfoWidgetFlow({
+        overview,
+        devices: [
+          { type: "ap", name: "AP", uptimeLong: 5 },
+          { type: "gateway", name: "Gateway", uptimeLong: 7883867 },
+        ],
+      });
+      const res = createMockRes();
+
+      await omadaProxyHandler(infoReq(), res);
+
+      expect(getPrivateWidgetOptions).toHaveBeenCalledWith("omada_console", 0);
+      expect(getServiceWidget).not.toHaveBeenCalled();
+      expect(httpProxy.mock.calls[5][0]).toBe(
+        "http://omada/cid/api/v2/sites/siteid/devices?token=t&currentPage=1&currentPageSize=1000",
+      );
+      expect(JSON.parse(res.body)).toEqual({
+        connectedAp: 3,
+        activeUser: 78,
+        alerts: 1,
+        connectedGateways: 1,
+        connectedSwitches: 3,
+        site: { name: "Gateway", uptime: 7883867, wan: true, wiredClients: 23, wirelessClients: 55 },
+      });
+    });
+
+    it("reports the WAN down when no WAN port is connected and leaves out uptime the devices call cannot give", async () => {
+      getPrivateWidgetOptions.mockResolvedValue({ url: "http://omada", username: "u", password: "p" });
+      mockInfoWidgetFlow({
+        overview: { ...overview, wanPortInfos: [{ port: 1, name: "WAN1", status: 0 }] },
+        devices: new Error("timeout"),
+      });
+      const res = createMockRes();
+
+      await omadaProxyHandler(infoReq(), res);
+
+      expect(JSON.parse(res.body).site).toEqual({
+        name: "Gateway",
+        uptime: null,
+        wan: false,
+        wiredClients: 23,
+        wirelessClients: 55,
+      });
+    });
+
+    it("rejects an info widget request without matching widgets.yaml options", async () => {
+      getPrivateWidgetOptions.mockResolvedValue(undefined);
+      const res = createMockRes();
+
+      await omadaProxyHandler(infoReq({ index: 5, site: "Home" }), res);
+
+      expect(res.statusCode).toBe(400);
+      expect(httpProxy).not.toHaveBeenCalled();
+    });
   });
 
   it.each([

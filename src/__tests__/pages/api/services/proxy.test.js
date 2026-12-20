@@ -63,6 +63,9 @@ vi.mock("widgets/widgets", () => ({
       api: "{url}/{endpoint}",
       proxyHandler: handlerFn.handler,
     },
+    omada_console: {
+      proxyHandler: handlerFn.handler,
+    },
   },
 }));
 
@@ -204,6 +207,22 @@ describe("pages/api/services/proxy", () => {
 
     expect(res.statusCode).toBe(200);
     expect(res.body).toEqual({ ok: "unifi" });
+  });
+
+  it("applies the omada_console exception when service and group are omada_console", async () => {
+    getServiceWidget.mockResolvedValue(false);
+    handlerFn.handler.mockImplementation(async (_req, res) => res.status(200).json({ ok: "omada" }));
+
+    const req = {
+      method: "GET",
+      query: { group: "omada_console", service: "omada_console", query: JSON.stringify({ index: 0 }) },
+    };
+    const res = createMockRes();
+
+    await servicesProxy(req, res);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toEqual({ ok: "omada" });
   });
 
   it("rejects unsupported mapping methods", async () => {

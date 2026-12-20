@@ -258,6 +258,7 @@ const widgets = {
   nzbget,
   octoprint,
   omada,
+  omada_console: omada,
   ombi,
   opendtu,
   opnsense,

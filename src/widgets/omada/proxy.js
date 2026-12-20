@@ -1,6 +1,7 @@
 import cache from "memory-cache";
 
 import getServiceWidget from "utils/config/service-helpers";
+import { getPrivateWidgetOptions } from "utils/config/widget-helpers";
 import createLogger from "utils/logger";
 import { httpProxy } from "utils/proxy/http";
 
@@ -72,11 +73,42 @@ async function login(loginUrl, username, password, controllerVersionMajor, sessi
   return [status, loginResponseData];
 }
 
-export default async function omadaProxyHandler(req, res) {
+const INFO_WIDGET = "omada_console";
+
+// the info widget's private options come from widgets.yaml, its site from the client like unifi_console
+async function getWidget(req) {
   const { group, service, index } = req.query;
 
+  if (group === INFO_WIDGET && service === INFO_WIDGET) {
+    const { index: infoIndex, site } = req.query.query ? JSON.parse(req.query.query) : {};
+    const options = await getPrivateWidgetOptions(INFO_WIDGET, infoIndex);
+    return { widget: options && { ...options, site }, index: infoIndex, isInfoWidget: true };
+  }
+
+  return { widget: await getServiceWidget(group, service, index), index, isInfoWidget: false };
+}
+
+// gateway, WAN and client details of the overview diagram for the info widget
+function siteDetails(site, overview, gateway) {
+  const wanPorts = asArray(overview?.wanPortInfos);
+  return {
+    name: overview?.gatewayName ?? gateway?.name ?? site.name,
+    uptime: gateway?.uptimeLong ?? null,
+    wan: wanPorts.length ? wanPorts.some((port) => port.status === 1) : null,
+    wiredClients: overview?.wiredClientNum ?? null,
+    wirelessClients: overview?.wirelessClientNum ?? null,
+  };
+}
+
+function asArray(value) {
+  return Array.isArray(value) ? value : [];
+}
+
+export default async function omadaProxyHandler(req, res) {
+  const { group, service } = req.query;
+
   if (group && service) {
-    const widget = await getServiceWidget(group, service, index);
+    const { widget, index, isInfoWidget } = await getWidget(req);
 
     if (widget) {
       const { url } = widget;
@@ -232,6 +264,7 @@ export default async function omadaProxyHandler(req, res) {
           let connectedSwitches;
           let connectedGateways;
           let alerts;
+          let details;
 
           if (controllerVersionMajor === 3) {
             // Omada v3 controller requires switching site
@@ -351,6 +384,25 @@ export default async function omadaProxyHandler(req, res) {
             connectedGateways = siteResponseData.result.connectedGatewayNum;
             connectedSwitches = siteResponseData.result.connectedSwitchNum;
             alerts = alertResponseData.result.alertNum;
+
+            if (isInfoWidget) {
+              const devicesUrl =
+                controllerVersionMajor === 4
+                  ? `${url}/api/v2/sites/${siteName}/devices?token=${token}&currentPage=1&currentPageSize=1000`
+                  : `${url}/${cId}/api/v2/sites/${siteName}/devices?token=${token}&currentPage=1&currentPageSize=1000`;
+
+              // only the gateway uptime comes from here, so a failure leaves it out
+              let gateway;
+              try {
+                [status, contentType, data] = await httpProxy(devicesUrl, { headers: { ...headers } });
+                const devicesResponseData = JSON.parse(data);
+                gateway = asArray(devicesResponseData.result).find((device) => device.type === "gateway");
+              } catch (e) {
+                logger.debug(`Unable to read Omada devices for site ${widget.site}: ${e.message}`);
+              }
+
+              details = siteDetails(site, siteResponseData.result, gateway);
+            }
           }
 
           return res.send(
@@ -360,6 +412,7 @@ export default async function omadaProxyHandler(req, res) {
               alerts,
               connectedGateways,
               connectedSwitches,
+              ...(details && { site: details }),
             }),
           );
         } catch (error) {

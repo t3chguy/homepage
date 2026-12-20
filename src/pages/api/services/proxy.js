@@ -54,6 +54,7 @@ async function handler(req, res) {
     // exceptions
     if (type === "calendar") type = "ical";
     else if (service === "unifi_console" && group === "unifi_console") type = "unifi_console";
+    else if (service === "omada_console" && group === "omada_console") type = "omada_console";
 
     const widget = widgets[type];
 
