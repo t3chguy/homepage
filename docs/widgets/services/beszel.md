@@ -9,7 +9,9 @@ The widget has two modes, a single system with detailed info if `systemId` is pr
 
 The `systemID` is the `id` field on the collections page of Beszel under the PocketBase admin panel. You can also use the 'nice name' from the Beszel UI.
 
-A "superuser" is currently required to access the data from the Beszel API.
+_(Find the Beszel information widget [here](../info/beszel.md))_
+
+With `version: 2`, the widget logs in as a Beszel superuser by default. To use a regular user instead, such as one with the `readonly` role, set `superuser: false`; the user sees only the systems shared with it. Hubs that offer API keys can use one as `key` instead of `username` and `password`.
 
 Allowed fields for 'overview' mode: `["systems", "up"]`
 Allowed fields for a single system (max 4): `["name", "status", "updated", "cpu", "memory", "disk", "network", "temp", "load", "gpu", "uptime", "services", "updates", "battery", "agent"]`
@@ -27,4 +29,37 @@ widget:
   password: password
   systemId: systemId # optional
   version: 2 # optional, default is 1
+  superuser: false # optional, version 2 only, log in as a regular user
+  key: apikey # optional, a Beszel API key instead of username and password
 ```
+
+## Metrics
+
+With `metric` set, the widget charts one metric of the system `systemId` from Beszel's one-minute records, like the [Glances](glances.md) widget. Beszel records once a minute, so each point of the chart is one minute.
+
+```yaml
+widget:
+  type: beszel
+  url: http://beszel.host.or.ip
+  username: username
+  password: password
+  version: 2
+  systemId: nas
+  metric: cpu
+  chart: true # optional, defaults to true
+  pointsLimit: 15 # optional, minutes of history, defaults to 15
+  refreshInterval: 60000 # optional, in milliseconds, defaults to 60000
+  chartMin: 0 # optional
+  chartMax: 100 # optional
+```
+
+| Metric                             | Shows                                                                        |
+| ---------------------------------- | ---------------------------------------------------------------------------- |
+| `info`                             | The system's name, status, uptime, and CPU, memory and disk usage            |
+| `cpu`                              | CPU usage                                                                    |
+| `memory`                           | Memory used, with the total                                                  |
+| `fs` or `fs:<name>`                | Space used on the root disk, or on an extra filesystem by its name in Beszel |
+| `disk` or `disk:<name>`            | Read and write rates of the root disk, or of an extra filesystem             |
+| `network` or `network:<interface>` | Received and sent rates of the system, or of one interface                   |
+| `sensor:<name>`                    | A temperature sensor, e.g. `sensor:cpu_thermal`                              |
+| `gpu:<id>`                         | Usage of a GPU, by its id or name                                            |

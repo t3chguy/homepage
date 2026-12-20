@@ -199,6 +199,7 @@ nav:
           - widgets/services/zabbix.md
       - "Information Widgets":
           - widgets/info/index.md
+          - widgets/info/beszel.md
           - widgets/info/customapi.md
           - widgets/info/datetime.md
           - widgets/info/glances.md
