@@ -279,6 +279,113 @@ describe("utils/config/service-helpers", () => {
     expect(mod.serviceFromLabels({ "homepage.name": "App" }, "app", "nas")).toBeNull();
   });
 
+  describe("labelMappings", () => {
+    const labelMappings = {
+      name: ["glance.name", "org.opencontainers.image.title"],
+      "homepage.group": "com.docker.compose.project",
+      href: ["glance.url"],
+    };
+
+    it("takes the first mapped label present for each homepage label", async () => {
+      const mod = await import("./service-helpers");
+
+      expect(
+        mod.mappedHomepageLabels(
+          {
+            "glance.name": "",
+            "org.opencontainers.image.title": "Image Title",
+            "com.docker.compose.project": "media",
+          },
+          undefined,
+          labelMappings,
+        ),
+      ).toEqual({ "homepage.name": "Image Title", "homepage.group": "media" });
+    });
+
+    it("prefers a source listed earlier", async () => {
+      const mod = await import("./service-helpers");
+
+      expect(
+        mod.mappedHomepageLabels(
+          { "glance.name": "Glance", "org.opencontainers.image.title": "Image Title" },
+          undefined,
+          labelMappings,
+        ),
+      ).toEqual({ "homepage.name": "Glance" });
+    });
+
+    it("never overrides an explicit homepage label, including one for this instance", async () => {
+      const mod = await import("./service-helpers");
+      const labels = {
+        "homepage.name": "Explicit",
+        "homepage.instance.public.group": "Public",
+        "glance.name": "Glance",
+        "com.docker.compose.project": "media",
+      };
+
+      expect(mod.mappedHomepageLabels(labels, "public", labelMappings)).toEqual({});
+      expect(mod.mappedHomepageLabels(labels, "other", labelMappings)).toEqual({ "homepage.group": "media" });
+    });
+
+    it("maps nothing without mappings", async () => {
+      const mod = await import("./service-helpers");
+
+      expect(mod.mappedHomepageLabels({ "glance.name": "Glance" }, undefined, undefined)).toEqual({});
+      expect(mod.mappedHomepageLabels(undefined, undefined, labelMappings)).toEqual({});
+    });
+
+    it("counts mapped labels as homepage labels only when they make a complete service", async () => {
+      const mod = await import("./service-helpers");
+
+      expect(mod.hasHomepageLabels({ "glance.name": "A" }, undefined, labelMappings)).toBe(false);
+      expect(
+        mod.hasHomepageLabels({ "glance.name": "A", "com.docker.compose.project": "media" }, undefined, labelMappings),
+      ).toBe(true);
+      expect(mod.hasHomepageLabels({ "homepage.href": "x" }, undefined, labelMappings)).toBe(true);
+    });
+
+    it("builds a service from mapped labels and quietly skips incomplete ones", async () => {
+      const mod = await import("./service-helpers");
+
+      expect(
+        mod.serviceFromLabels(
+          { "glance.name": "App", "com.docker.compose.project": "media", "glance.url": "https://app" },
+          "app",
+          "nas",
+          undefined,
+          labelMappings,
+        ),
+      ).toEqual({
+        container: "app",
+        server: "nas",
+        weight: 0,
+        type: "service",
+        name: "App",
+        group: "media",
+        href: "https://app",
+      });
+
+      expect(mod.serviceFromLabels({ "glance.name": "App" }, "app", "nas", undefined, labelMappings)).toBeNull();
+      expect(state.logger.error).not.toHaveBeenCalled();
+
+      expect(mod.serviceFromLabels({ "homepage.name": "App" }, "app", "nas", undefined, labelMappings)).toBeNull();
+      expect(state.logger.error).toHaveBeenCalledTimes(1);
+    });
+
+    it("servicesFromDocker applies labelMappings from settings", async () => {
+      config.getSettings.mockReturnValue({ labelMappings });
+      state.dockerYaml = { "docker-local": {} };
+      state.dockerContainersByServer["docker-local"] = [
+        { Names: ["/app"], Labels: { "glance.name": "App", "com.docker.compose.project": "media" } },
+      ];
+
+      const mod = await import("./service-helpers");
+      expect(await mod.servicesFromDocker()).toEqual([
+        { name: "media", services: [expect.objectContaining({ name: "App", container: "app" })] },
+      ]);
+    });
+  });
+
   it("servicesFromDocker returns [] when docker.yaml is empty", async () => {
     state.dockerYaml = null;
 

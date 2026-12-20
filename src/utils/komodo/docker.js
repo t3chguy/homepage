@@ -190,8 +190,8 @@ function statusEntry(state, health) {
   return health && health !== "none" ? { status: state, health } : { status: state };
 }
 
-function isWanted(name, labels, configured, instanceName) {
-  return configured.has(name) || hasHomepageLabels(labels, instanceName);
+function isWanted(name, labels, configured, settings) {
+  return configured.has(name) || hasHomepageLabels(labels, settings.instanceName, settings.labelMappings);
 }
 
 // the running task of a service, preferring one whose container Komodo can see
@@ -213,14 +213,14 @@ function replicatedStatus(service, swarm) {
 
 export async function getKomodoStatuses(target) {
   const config = getKomodoConfig();
-  const { instanceName } = getSettings();
+  const settings = getSettings();
   const configured = await containersFromConfig(target.name);
   const statuses = {};
 
   if (target.type === "server") {
     const { containers, labels } = await serverState(config, target);
     containers.forEach((container) => {
-      if (isWanted(container.name, labels.get(container.name), configured, instanceName)) {
+      if (isWanted(container.name, labels.get(container.name), configured, settings)) {
         statuses[container.name] = statusEntry(container.state, container.health);
       }
     });
@@ -229,7 +229,7 @@ export async function getKomodoStatuses(target) {
 
   const swarm = await swarmState(config, target);
   swarm.services.forEach((service) => {
-    if (!isWanted(service.name, swarm.labels.get(service.name), configured, instanceName)) return;
+    if (!isWanted(service.name, swarm.labels.get(service.name), configured, settings)) return;
 
     if (service.mode === "Replicated") {
       const status = replicatedStatus(service, swarm);
@@ -251,7 +251,7 @@ export async function getKomodoStatuses(target) {
 
 export async function getKomodoStats(target) {
   const config = getKomodoConfig();
-  const { instanceName } = getSettings();
+  const settings = getSettings();
   const configured = await containersFromConfig(target.name);
   const stats = {};
 
@@ -259,7 +259,7 @@ export async function getKomodoStats(target) {
     const { containers, labels } = await serverState(config, target);
     containers.forEach((container) => {
       if (container.state !== "running") return;
-      if (isWanted(container.name, labels.get(container.name), configured, instanceName)) {
+      if (isWanted(container.name, labels.get(container.name), configured, settings)) {
         stats[container.name] = parseContainerStats(container.stats);
       }
     });
@@ -268,7 +268,7 @@ export async function getKomodoStats(target) {
 
   const swarm = await swarmState(config, target);
   swarm.services.forEach((service) => {
-    if (!isWanted(service.name, swarm.labels.get(service.name), configured, instanceName)) return;
+    if (!isWanted(service.name, swarm.labels.get(service.name), configured, settings)) return;
 
     const container = swarm.containersById.get(runningTask(service.id, swarm)?.container_id);
     if (container?.state === "running") {
@@ -292,7 +292,7 @@ export async function servicesFromKomodo(excludedNames = new Set()) {
     return [];
   }
 
-  const { instanceName } = getSettings();
+  const { instanceName, labelMappings } = getSettings();
 
   return Promise.all(
     Object.values(targets)
@@ -306,12 +306,12 @@ export async function servicesFromKomodo(excludedNames = new Set()) {
               // swarm task containers are discovered through their service
               .filter((container) => !labels.get(container.name)?.[SWARM_TASK_LABEL])
               .map((container) =>
-                serviceFromLabels(labels.get(container.name), container.name, target.name, instanceName),
+                serviceFromLabels(labels.get(container.name), container.name, target.name, instanceName, labelMappings),
               );
           } else {
             const swarm = await swarmState(config, target);
             discovered = swarm.services.map((service) =>
-              serviceFromLabels(swarm.labels.get(service.name), service.name, target.name, instanceName),
+              serviceFromLabels(swarm.labels.get(service.name), service.name, target.name, instanceName, labelMappings),
             );
           }
 

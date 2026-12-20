@@ -97,16 +97,49 @@ export function homepageLabelValue(label, instanceName) {
   return null;
 }
 
-export function hasHomepageLabels(labels, instanceName) {
+function hasExplicitHomepageLabels(labels, instanceName) {
   return Object.keys(labels ?? {}).some((label) => homepageLabelValue(label, instanceName) !== null);
 }
 
+// labelMappings (settings.yaml) fills homepage.* labels a container lacks from other labels:
+// { name: ["glance.name", "org.opencontainers.image.title"] } takes the first of those present.
+// Returns only the mapped homepage.* labels; explicit homepage labels always win.
+export function mappedHomepageLabels(labels, instanceName, labelMappings) {
+  if (!labels || !labelMappings || typeof labelMappings !== "object") return {};
+
+  const explicit = new Set(
+    Object.keys(labels)
+      .map((label) => homepageLabelValue(label, instanceName))
+      .filter((value) => value !== null),
+  );
+
+  const mapped = {};
+  Object.entries(labelMappings).forEach(([target, sources]) => {
+    const key = target.replace(/^homepage\./, "");
+    if (explicit.has(key)) return;
+
+    const source = [].concat(sources ?? []).find((candidate) => labels[candidate]);
+    if (source) mapped[`homepage.${key}`] = labels[source];
+  });
+
+  return mapped;
+}
+
+export function hasHomepageLabels(labels, instanceName, labelMappings) {
+  if (hasExplicitHomepageLabels(labels, instanceName)) return true;
+
+  // mapped labels alone only count once they make a complete service
+  const mapped = mappedHomepageLabels(labels, instanceName, labelMappings);
+  return Boolean(mapped["homepage.name"] && mapped["homepage.group"]);
+}
+
 // builds a service from homepage.* labels; null when unlabelled or missing name/group
-export function serviceFromLabels(labels, rawContainerName, serverName, instanceName) {
+export function serviceFromLabels(rawLabels, rawContainerName, serverName, instanceName, labelMappings) {
   const containerName = rawContainerName.replace(/^\//, "");
+  const labels = { ...rawLabels, ...mappedHomepageLabels(rawLabels, instanceName, labelMappings) };
   let constructedService = null;
 
-  Object.keys(labels ?? {}).forEach((label) => {
+  Object.keys(labels).forEach((label) => {
     const value = homepageLabelValue(label, instanceName);
     if (value === null) return;
 
@@ -126,9 +159,12 @@ export function serviceFromLabels(labels, rawContainerName, serverName, instance
   });
 
   if (constructedService && (!constructedService.name || !constructedService.group)) {
-    logger.error(
-      `Error constructing service using homepage labels for container '${containerName}'. Ensure required labels are present.`,
-    );
+    // containers that only match labelMappings are skipped quietly, they never opted in
+    if (hasExplicitHomepageLabels(rawLabels, instanceName)) {
+      logger.error(
+        `Error constructing service using homepage labels for container '${containerName}'. Ensure required labels are present.`,
+      );
+    }
     return null;
   }
 
@@ -143,7 +179,7 @@ export async function servicesFromDocker() {
   const dockerFileContents = substituteEnvironmentVars(rawDockerFileContents);
   const servers = loadYaml(dockerFileContents) ?? {};
 
-  const { instanceName } = getSettings();
+  const { instanceName, labelMappings } = getSettings();
 
   const serviceServers = await Promise.all(
     Object.keys(servers).map(async (serverName) => {
@@ -164,7 +200,7 @@ export async function servicesFromDocker() {
         const discovered = containers.map((container) => {
           const containerLabels = isSwarm ? shvl.get(container, "Spec.Labels") : container.Labels;
           const containerName = isSwarm ? shvl.get(container, "Spec.Name") : container.Names[0];
-          return serviceFromLabels(containerLabels, containerName, serverName, instanceName);
+          return serviceFromLabels(containerLabels, containerName, serverName, instanceName, labelMappings);
         });
 
         return { server: serverName, services: discovered.filter((filteredService) => filteredService) };

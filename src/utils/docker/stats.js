@@ -47,7 +47,7 @@ export async function getDockerStats(server) {
     return { error: "query failed" };
   }
 
-  const { instanceName } = getSettings();
+  const { instanceName, labelMappings } = getSettings();
   const targets = {};
   const localIds = new Set();
 
@@ -55,7 +55,7 @@ export async function getDockerStats(server) {
     localIds.add(container.Id);
     if (container.State !== "running") return;
 
-    const labelled = hasHomepageLabels(container.Labels, instanceName);
+    const labelled = hasHomepageLabels(container.Labels, instanceName, labelMappings);
     container.Names.forEach((name) => {
       const containerName = name.replace(/^\//, "");
       if (labelled || configured.has(containerName)) targets[containerName] = container.Id;
@@ -76,7 +76,7 @@ export async function getDockerStats(server) {
     services.forEach((service) => {
       const name = service.Spec?.Name;
       if (!name || targets[name]) return;
-      if (!configured.has(name) && !hasHomepageLabels(service.Spec?.Labels, instanceName)) return;
+      if (!configured.has(name) && !hasHomepageLabels(service.Spec?.Labels, instanceName, labelMappings)) return;
 
       // stats are only available for containers running on this node
       const serviceTasks = tasksByService[service.ID] ?? [];

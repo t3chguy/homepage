@@ -98,6 +98,17 @@ describe("utils/docker/stats", () => {
     expect(Object.keys((await getDockerStats("local")).stats)).toEqual(["labelled"]);
   });
 
+  it("passes instanceName and labelMappings from settings to the label check", async () => {
+    const labelMappings = { name: ["glance.name"] };
+    getSettings.mockReturnValue({ instanceName: "public", labelMappings });
+    state.containers = [{ Names: ["/app"], Id: "cid1", State: "running", Labels: { "glance.name": "App" } }];
+    state.statsById.cid1 = rawStats();
+
+    await getDockerStats("local");
+
+    expect(hasHomepageLabels).toHaveBeenCalledWith({ "glance.name": "App" }, "public", labelMappings);
+  });
+
   it("does not collect stats for containers that are not running", async () => {
     containersFromConfig.mockResolvedValue(new Set(["app"]));
     state.containers = [{ Names: ["/app"], Id: "cid1", State: "exited" }];
