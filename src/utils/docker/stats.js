@@ -4,6 +4,7 @@ import { getSettings } from "utils/config/config";
 import getDockerArguments from "utils/config/docker";
 import { containersFromConfig, hasHomepageLabels } from "utils/config/service-helpers";
 import { calculateCPUPercent, calculateThroughput, calculateUsedMemory } from "utils/docker/stats-helpers";
+import { getKomodoStats, getKomodoTarget } from "utils/komodo/docker";
 
 // mem and network are omitted when docker does not report them, so the widget can skip those blocks
 async function statsForContainer(docker, id) {
@@ -30,6 +31,11 @@ async function statsForContainer(docker, id) {
 
 export async function getDockerStats(server) {
   const dockerArgs = getDockerArguments(server);
+  if (!dockerArgs) {
+    // not in docker.yaml: try the Komodo server or swarm of that name
+    const komodoTarget = await getKomodoTarget(server);
+    if (komodoTarget) return getKomodoStats(komodoTarget);
+  }
   const docker = new Docker(dockerArgs.conn);
 
   const [containers, configured] = await Promise.all([

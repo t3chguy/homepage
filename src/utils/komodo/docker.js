@@ -1,0 +1,325 @@
+import { getSettings } from "utils/config/config";
+import getKomodoConfig from "utils/config/komodo";
+import { containersFromConfig, hasHomepageLabels, serviceFromLabels } from "utils/config/service-helpers";
+import komodoRead from "utils/komodo/client";
+import { parseContainerStats } from "utils/komodo/stats";
+import createLogger from "utils/logger";
+
+const logger = createLogger("komodo");
+
+const TARGETS_TTL = 30 * 1000;
+// Komodo serves lists from its own in-memory cache; this only collapses the burst of a page load
+const LIST_TTL = 5 * 1000;
+const INSPECT_CONCURRENCY = 5;
+const SWARM_TASK_LABEL = "com.docker.swarm.service.id";
+
+const memo = new Map();
+// labels can't change during a container's lifetime, so they are kept until the container is gone
+const containerLabelCache = new Map(); // server id -> Map(container id -> Promise<labels>)
+// service labels can change in place, so the key includes updated_at
+const serviceLabelCache = new Map(); // swarm id -> Map(`${service id}:${updated_at}` -> Promise<labels>)
+
+export function resetKomodoCaches() {
+  memo.clear();
+  containerLabelCache.clear();
+  serviceLabelCache.clear();
+}
+
+function cached(key, ttl, fn) {
+  const hit = memo.get(key);
+  if (hit && hit.expires > Date.now()) return hit.promise;
+
+  const promise = fn();
+  const entry = { promise, expires: Date.now() + ttl };
+  memo.set(key, entry);
+  // failures are not cached
+  promise.catch(() => {
+    if (memo.get(key) === entry) memo.delete(key);
+  });
+  return promise;
+}
+
+async function mapLimit(items, limit, fn) {
+  const queue = [...items];
+  const workers = Array.from({ length: Math.min(limit, queue.length) }, async () => {
+    while (queue.length) {
+      await fn(queue.shift());
+    }
+  });
+  await Promise.all(workers);
+}
+
+function asArray(value) {
+  return Array.isArray(value) ? value : [];
+}
+
+// Komodo servers and swarms, keyed by name: each name works as a homepage `server`
+export async function getKomodoTargets() {
+  const config = getKomodoConfig();
+  if (!config) return {};
+
+  return cached("targets", TARGETS_TTL, async () => {
+    const query = config.tags ? { tags: [].concat(config.tags) } : {};
+    const [servers, swarms] = await Promise.all([
+      komodoRead(config, "ListServers", { query }),
+      komodoRead(config, "ListSwarms", { query }).catch((e) => {
+        logger.warn("Unable to list Komodo swarms: %s", e.message);
+        return [];
+      }),
+    ]);
+
+    const targets = {};
+    asArray(servers)
+      .filter((server) => server.info?.state !== "Disabled")
+      .forEach((server) => {
+        targets[server.name] = { type: "server", id: server.id, name: server.name };
+      });
+    asArray(swarms).forEach((swarm) => {
+      if (targets[swarm.name]) {
+        logger.warn("Komodo server and swarm share the name '%s', using the server", swarm.name);
+        return;
+      }
+      targets[swarm.name] = { type: "swarm", id: swarm.id, name: swarm.name, serverIds: swarm.info?.server_ids ?? [] };
+    });
+
+    return targets;
+  });
+}
+
+export async function getKomodoTarget(name) {
+  if (!name) return null;
+  const targets = await getKomodoTargets();
+  return targets[name] ?? null;
+}
+
+function listContainers(config, serverId) {
+  return cached(`containers:${serverId}`, LIST_TTL, async () =>
+    asArray(await komodoRead(config, "ListContainers", { server: serverId })),
+  );
+}
+
+async function labelsFromCache(cache, keyed, inspect) {
+  const missing = keyed.filter(({ key }) => !cache.has(key));
+
+  await mapLimit(missing, INSPECT_CONCURRENCY, async ({ key, item }) => {
+    if (cache.has(key)) return;
+    const promise = inspect(item);
+    cache.set(key, promise);
+    try {
+      await promise;
+    } catch (e) {
+      cache.delete(key);
+      logger.warn("Unable to read labels for '%s': %s", item.name, e.message);
+    }
+  });
+
+  const labels = new Map();
+  await Promise.all(
+    keyed.map(async ({ key, item }) => {
+      labels.set(item.name, (await cache.get(key)?.catch(() => null)) ?? {});
+    }),
+  );
+  return labels;
+}
+
+// labels are left out of ListContainers, so each container is inspected once
+async function containerLabels(config, serverId, containers) {
+  if (!containerLabelCache.has(serverId)) containerLabelCache.set(serverId, new Map());
+  const cache = containerLabelCache.get(serverId);
+
+  const keyed = containers.map((container) => ({ key: container.id ?? container.name, item: container }));
+  const present = new Set(keyed.map(({ key }) => key));
+  [...cache.keys()].forEach((key) => {
+    if (!present.has(key)) cache.delete(key);
+  });
+
+  return labelsFromCache(cache, keyed, (container) =>
+    komodoRead(config, "InspectContainer", { server: serverId, container: container.name }).then(
+      (inspected) => inspected?.Config?.Labels ?? {},
+    ),
+  );
+}
+
+async function serviceLabels(config, swarmId, services) {
+  if (!serviceLabelCache.has(swarmId)) serviceLabelCache.set(swarmId, new Map());
+  const cache = serviceLabelCache.get(swarmId);
+
+  const keyed = services.map((service) => ({ key: `${service.id}:${service.updated_at ?? ""}`, item: service }));
+  const present = new Set(keyed.map(({ key }) => key));
+  [...cache.keys()].forEach((key) => {
+    if (!present.has(key)) cache.delete(key);
+  });
+
+  return labelsFromCache(cache, keyed, (service) =>
+    komodoRead(config, "InspectSwarmService", { swarm: swarmId, service: service.id }).then(
+      (inspected) => inspected?.Spec?.Labels ?? {},
+    ),
+  );
+}
+
+async function serverState(config, target) {
+  const containers = await listContainers(config, target.id);
+  const labels = await containerLabels(config, target.id, containers);
+  return { containers, labels };
+}
+
+async function swarmState(config, target) {
+  const [services, tasks, containerLists] = await Promise.all([
+    cached(`swarm-services:${target.id}`, LIST_TTL, async () =>
+      asArray(await komodoRead(config, "ListSwarmServices", { swarm: target.id })),
+    ),
+    cached(`swarm-tasks:${target.id}`, LIST_TTL, async () =>
+      asArray(await komodoRead(config, "ListSwarmTasks", { swarm: target.id })),
+    ),
+    // containers on every node, so tasks resolve wherever they run
+    Promise.all(target.serverIds.map((serverId) => listContainers(config, serverId).catch(() => []))),
+  ]);
+
+  const containersById = new Map();
+  containerLists.flat().forEach((container) => {
+    if (container.id) containersById.set(container.id, container);
+  });
+
+  const named = services.filter((service) => service.name && service.id);
+  const labels = await serviceLabels(config, target.id, named);
+
+  return { services: named, tasks, containersById, labels };
+}
+
+function statusEntry(state, health) {
+  return health && health !== "none" ? { status: state, health } : { status: state };
+}
+
+function isWanted(name, labels, configured, instanceName) {
+  return configured.has(name) || hasHomepageLabels(labels, instanceName);
+}
+
+// the running task of a service, preferring one whose container Komodo can see
+function runningTask(serviceId, swarm) {
+  const tasks = swarm.tasks.filter((task) => task.service_id === serviceId && task.desired_state === "running");
+  return tasks.find((task) => swarm.containersById.has(task.container_id)) ?? tasks.at(0);
+}
+
+function replicatedStatus(service, swarm) {
+  const running =
+    service.running_tasks ??
+    swarm.tasks.filter((task) => task.service_id === service.id && task.state === "running").length;
+  const desired = service.desired_tasks ?? service.replicas ?? 0;
+
+  if (running === desired) return { status: `running ${running}/${desired}` };
+  if (running > 0) return { status: `partial ${running}/${desired}` };
+  return null;
+}
+
+export async function getKomodoStatuses(target) {
+  const config = getKomodoConfig();
+  const { instanceName } = getSettings();
+  const configured = await containersFromConfig(target.name);
+  const statuses = {};
+
+  if (target.type === "server") {
+    const { containers, labels } = await serverState(config, target);
+    containers.forEach((container) => {
+      if (isWanted(container.name, labels.get(container.name), configured, instanceName)) {
+        statuses[container.name] = statusEntry(container.state, container.health);
+      }
+    });
+    return { statuses };
+  }
+
+  const swarm = await swarmState(config, target);
+  swarm.services.forEach((service) => {
+    if (!isWanted(service.name, swarm.labels.get(service.name), configured, instanceName)) return;
+
+    if (service.mode === "Replicated") {
+      const status = replicatedStatus(service, swarm);
+      if (status) statuses[service.name] = status;
+      return;
+    }
+
+    const task = runningTask(service.id, swarm);
+    const container = swarm.containersById.get(task?.container_id);
+    if (container) {
+      statuses[service.name] = statusEntry(container.state, container.health);
+    } else if (task?.state) {
+      statuses[service.name] = { status: task.state };
+    }
+  });
+
+  return { statuses };
+}
+
+export async function getKomodoStats(target) {
+  const config = getKomodoConfig();
+  const { instanceName } = getSettings();
+  const configured = await containersFromConfig(target.name);
+  const stats = {};
+
+  if (target.type === "server") {
+    const { containers, labels } = await serverState(config, target);
+    containers.forEach((container) => {
+      if (container.state !== "running") return;
+      if (isWanted(container.name, labels.get(container.name), configured, instanceName)) {
+        stats[container.name] = parseContainerStats(container.stats);
+      }
+    });
+    return { stats };
+  }
+
+  const swarm = await swarmState(config, target);
+  swarm.services.forEach((service) => {
+    if (!isWanted(service.name, swarm.labels.get(service.name), configured, instanceName)) return;
+
+    const container = swarm.containersById.get(runningTask(service.id, swarm)?.container_id);
+    if (container?.state === "running") {
+      stats[service.name] = parseContainerStats(container.stats);
+    }
+  });
+
+  return { stats };
+}
+
+// same shape as the per-server results in servicesFromDocker
+export async function servicesFromKomodo(excludedNames = new Set()) {
+  const config = getKomodoConfig();
+  if (!config) return [];
+
+  let targets;
+  try {
+    targets = await getKomodoTargets();
+  } catch (e) {
+    logger.error("Error listing Komodo servers: %s", e.message);
+    return [];
+  }
+
+  const { instanceName } = getSettings();
+
+  return Promise.all(
+    Object.values(targets)
+      .filter((target) => !excludedNames.has(target.name))
+      .map(async (target) => {
+        try {
+          let discovered;
+          if (target.type === "server") {
+            const { containers, labels } = await serverState(config, target);
+            discovered = containers
+              // swarm task containers are discovered through their service
+              .filter((container) => !labels.get(container.name)?.[SWARM_TASK_LABEL])
+              .map((container) =>
+                serviceFromLabels(labels.get(container.name), container.name, target.name, instanceName),
+              );
+          } else {
+            const swarm = await swarmState(config, target);
+            discovered = swarm.services.map((service) =>
+              serviceFromLabels(swarm.labels.get(service.name), service.name, target.name, instanceName),
+            );
+          }
+
+          return { server: target.name, services: discovered.filter(Boolean) };
+        } catch (e) {
+          logger.error("Error getting services from Komodo '%s': %s", target.name, e.message);
+          return { server: target.name, services: [] };
+        }
+      }),
+  );
+}

@@ -3,6 +3,7 @@ import Docker from "dockerode";
 import { getSettings } from "utils/config/config";
 import getDockerArguments from "utils/config/docker";
 import { containersFromConfig, hasHomepageLabels } from "utils/config/service-helpers";
+import { getKomodoStatuses, getKomodoTarget } from "utils/komodo/docker";
 
 const HEALTH_STATES = ["healthy", "unhealthy", "starting"];
 
@@ -29,6 +30,11 @@ async function healthByContainerId(docker) {
 
 export async function getDockerStatuses(server) {
   const dockerArgs = getDockerArguments(server);
+  if (!dockerArgs) {
+    // not in docker.yaml: try the Komodo server or swarm of that name
+    const komodoTarget = await getKomodoTarget(server);
+    if (komodoTarget) return getKomodoStatuses(komodoTarget);
+  }
   const docker = new Docker(dockerArgs.conn);
 
   const [containers, health, configured] = await Promise.all([

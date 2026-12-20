@@ -8,6 +8,7 @@ import getDockerArguments from "utils/config/docker";
 import { getKubeConfig } from "utils/config/kubernetes";
 import * as shvl from "utils/config/shvl";
 import { loadYaml } from "utils/config/yaml";
+import { servicesFromKomodo } from "utils/komodo/docker";
 import kubernetes from "utils/kubernetes/export";
 import createLogger from "utils/logger";
 import { parseVersionForUrl } from "utils/proxy/api-helpers";
@@ -140,11 +141,7 @@ export async function servicesFromDocker() {
   const dockerYaml = path.join(CONF_DIR, "docker.yaml");
   const rawDockerFileContents = await fs.readFile(dockerYaml, "utf8");
   const dockerFileContents = substituteEnvironmentVars(rawDockerFileContents);
-  const servers = loadYaml(dockerFileContents);
-
-  if (!servers) {
-    return [];
-  }
+  const servers = loadYaml(dockerFileContents) ?? {};
 
   const { instanceName } = getSettings();
 
@@ -180,9 +177,12 @@ export async function servicesFromDocker() {
     }),
   );
 
+  // docker.yaml entries take precedence over Komodo servers of the same name
+  const komodoServers = await servicesFromKomodo(new Set(Object.keys(servers)));
+
   const mappedServiceGroups = [];
 
-  serviceServers.forEach((server) => {
+  [...serviceServers, ...komodoServers].forEach((server) => {
     server.services.forEach((serverService) => {
       let serverGroup = mappedServiceGroups.find((searchedGroup) => searchedGroup.name === serverService.group);
       if (!serverGroup) {

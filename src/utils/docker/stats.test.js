@@ -28,6 +28,7 @@ vi.mock("dockerode", () => ({ default: DockerCtor }));
 vi.mock("utils/config/docker", () => ({ default: getDockerArguments }));
 vi.mock("utils/config/service-helpers", () => ({ containersFromConfig, hasHomepageLabels }));
 vi.mock("utils/config/config", () => ({ getSettings }));
+vi.mock("utils/komodo/docker", () => ({ getKomodoTarget: vi.fn(async () => null), getKomodoStats: vi.fn() }));
 
 import { getDockerStats } from "./stats";
 

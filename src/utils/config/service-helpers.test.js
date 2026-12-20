@@ -77,6 +77,8 @@ vi.mock("dockerode", () => ({ default: Docker }));
 vi.mock("utils/config/docker", () => dockerCfg);
 vi.mock("utils/config/kubernetes", () => kubeCfg);
 vi.mock("utils/kubernetes/export", () => ({ default: kubeApi }));
+const { servicesFromKomodo } = vi.hoisted(() => ({ servicesFromKomodo: vi.fn(async () => []) }));
+vi.mock("utils/komodo/docker", () => ({ servicesFromKomodo }));
 
 vi.mock("utils/logger", () => ({
   // Keep a stable logger instance so tests don't depend on module re-imports.
@@ -214,6 +216,44 @@ describe("utils/config/service-helpers", () => {
         }),
       ]),
     );
+  });
+
+  it("servicesFromDocker merges Komodo services and lets docker.yaml names take precedence", async () => {
+    state.dockerYaml = { "docker-local": {} };
+    state.dockerContainersByServer["docker-local"] = [
+      { Names: ["/local"], Labels: { "homepage.group": "G", "homepage.name": "Local" } },
+    ];
+    servicesFromKomodo.mockResolvedValueOnce([
+      { server: "nas", services: [{ name: "Remote", group: "G", container: "remote", server: "nas" }] },
+      { server: "cluster", services: [{ name: "Swarm", group: "Other", container: "stack_web", server: "cluster" }] },
+    ]);
+
+    const mod = await import("./service-helpers");
+    const discovered = await mod.servicesFromDocker();
+
+    expect(servicesFromKomodo).toHaveBeenCalledWith(new Set(["docker-local"]));
+    expect(discovered).toEqual([
+      {
+        name: "G",
+        services: [
+          expect.objectContaining({ name: "Local", container: "local", server: "docker-local" }),
+          expect.objectContaining({ name: "Remote", container: "remote", server: "nas" }),
+        ],
+      },
+      { name: "Other", services: [expect.objectContaining({ name: "Swarm", server: "cluster" })] },
+    ]);
+  });
+
+  it("servicesFromDocker still discovers Komodo services when docker.yaml is empty", async () => {
+    state.dockerYaml = null;
+    servicesFromKomodo.mockResolvedValueOnce([
+      { server: "nas", services: [{ name: "Remote", group: "G", container: "remote", server: "nas" }] },
+    ]);
+
+    const mod = await import("./service-helpers");
+    expect(await mod.servicesFromDocker()).toEqual([
+      { name: "G", services: [expect.objectContaining({ name: "Remote", server: "nas" })] },
+    ]);
   });
 
   it("serviceFromLabels builds a service from homepage labels", async () => {

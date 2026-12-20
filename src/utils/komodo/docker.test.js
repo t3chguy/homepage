@@ -1,0 +1,297 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { state, komodoRead, getKomodoConfig, containersFromConfig, serviceFromLabels } = vi.hoisted(() => {
+  const state = {};
+
+  const komodoRead = vi.fn(async (config, type, params) => {
+    switch (type) {
+      case "ListServers":
+        return state.servers;
+      case "ListSwarms":
+        if (state.swarms instanceof Error) throw state.swarms;
+        return state.swarms;
+      case "ListContainers":
+        if (state.containers[params.server] instanceof Error) throw state.containers[params.server];
+        return state.containers[params.server] ?? [];
+      case "InspectContainer": {
+        const labels = state.labels[params.container];
+        if (labels instanceof Error) throw labels;
+        return { Config: { Labels: labels ?? {} } };
+      }
+      case "ListSwarmServices":
+        return state.swarmServices[params.swarm] ?? [];
+      case "ListSwarmTasks":
+        return state.swarmTasks[params.swarm] ?? [];
+      case "InspectSwarmService":
+        return { Spec: { Labels: state.serviceLabels[params.service] ?? {} } };
+      default:
+        throw new Error(`unexpected ${type}`);
+    }
+  });
+
+  return {
+    state,
+    komodoRead,
+    getKomodoConfig: vi.fn(() => state.config),
+    containersFromConfig: vi.fn(async () => state.configured),
+    serviceFromLabels: vi.fn((labels, name, server) =>
+      labels?.["homepage.name"] ? { name: labels["homepage.name"], group: "g", container: name, server } : null,
+    ),
+  };
+});
+
+vi.mock("utils/komodo/client", () => ({ default: komodoRead }));
+vi.mock("utils/config/komodo", () => ({ default: getKomodoConfig }));
+vi.mock("utils/config/config", () => ({ getSettings: () => ({ instanceName: undefined }) }));
+vi.mock("utils/config/service-helpers", () => ({
+  containersFromConfig,
+  serviceFromLabels,
+  hasHomepageLabels: (labels) => Object.keys(labels ?? {}).some((label) => label.startsWith("homepage.")),
+}));
+vi.mock("utils/logger", () => ({ default: () => ({ warn: vi.fn(), error: vi.fn() }) }));
+
+import {
+  getKomodoStats,
+  getKomodoStatuses,
+  getKomodoTarget,
+  getKomodoTargets,
+  resetKomodoCaches,
+  servicesFromKomodo,
+} from "./docker";
+
+const stats = { cpu_perc: "10.00%", mem_usage: "1MiB / 1GiB", net_io: "1kB / 2kB" };
+const parsedStats = { cpu: 10, mem: 1024 ** 2, rx: 1000, tx: 2000 };
+
+function inspectCalls(type) {
+  return komodoRead.mock.calls.filter(([, called]) => called === type);
+}
+
+describe("utils/komodo/docker", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetKomodoCaches();
+    Object.assign(state, {
+      config: { url: "http://komodo", key: "K", secret: "S" },
+      configured: new Set(),
+      servers: [
+        { id: "s1", name: "nas", info: { state: "Ok" } },
+        { id: "s2", name: "pi", info: { state: "NotOk" } },
+        { id: "s3", name: "old", info: { state: "Disabled" } },
+      ],
+      swarms: [{ id: "w1", name: "cluster", info: { server_ids: ["s1", "s2"] } }],
+      containers: {},
+      labels: {},
+      swarmServices: {},
+      swarmTasks: {},
+      serviceLabels: {},
+    });
+  });
+
+  describe("targets", () => {
+    it("names every enabled server and swarm as a target", async () => {
+      expect(await getKomodoTargets()).toEqual({
+        nas: { type: "server", id: "s1", name: "nas" },
+        pi: { type: "server", id: "s2", name: "pi" },
+        cluster: { type: "swarm", id: "w1", name: "cluster", serverIds: ["s1", "s2"] },
+      });
+      expect(await getKomodoTarget("old")).toBeNull();
+    });
+
+    it("passes tags to the list queries", async () => {
+      state.config.tags = "homepage";
+      await getKomodoTargets();
+
+      expect(komodoRead).toHaveBeenCalledWith(state.config, "ListServers", { query: { tags: ["homepage"] } });
+      expect(komodoRead).toHaveBeenCalledWith(state.config, "ListSwarms", { query: { tags: ["homepage"] } });
+    });
+
+    it("prefers a server over a swarm of the same name", async () => {
+      state.swarms = [{ id: "w1", name: "nas", info: { server_ids: [] } }];
+      expect((await getKomodoTarget("nas")).type).toBe("server");
+    });
+
+    it("still lists servers when swarms cannot be listed", async () => {
+      state.swarms = new Error("old komodo");
+      expect(Object.keys(await getKomodoTargets())).toEqual(["nas", "pi"]);
+    });
+
+    it("has no targets without komodo.yaml", async () => {
+      state.config = null;
+      expect(await getKomodoTargets()).toEqual({});
+      expect(komodoRead).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("server statuses and stats", () => {
+    const nas = { type: "server", id: "s1", name: "nas" };
+
+    beforeEach(() => {
+      state.containers.s1 = [
+        { id: "c1", name: "app", state: "running", health: "healthy", stats },
+        { id: "c2", name: "db", state: "exited", health: "none" },
+        { id: "c3", name: "other", state: "running", health: "", stats },
+        { id: "c4", name: "plain", state: "running", health: "" },
+      ];
+      state.labels = { app: { "homepage.name": "App" }, other: {} };
+      state.configured = new Set(["db", "plain"]);
+    });
+
+    it("reports labelled and configured containers only", async () => {
+      expect(await getKomodoStatuses(nas)).toEqual({
+        statuses: {
+          app: { status: "running", health: "healthy" },
+          db: { status: "exited" },
+          plain: { status: "running" },
+        },
+      });
+    });
+
+    it("reports parsed stats for running containers and an error when none are reported", async () => {
+      expect(await getKomodoStats(nas)).toEqual({
+        stats: { app: parsedStats, plain: { error: "stats unavailable" } },
+      });
+    });
+
+    it("shares one list and one inspect per container between status, stats and discovery", async () => {
+      await Promise.all([getKomodoStatuses(nas), getKomodoStats(nas), servicesFromKomodo()]);
+
+      expect(inspectCalls("ListContainers").filter(([, , params]) => params.server === "s1")).toHaveLength(1);
+      expect(inspectCalls("InspectContainer")).toHaveLength(4);
+    });
+
+    it("reuses cached labels across calls and inspects new container ids", async () => {
+      await getKomodoStatuses(nas);
+      vi.clearAllMocks();
+
+      // wait out the list memo
+      vi.useFakeTimers();
+      vi.setSystemTime(Date.now() + 60 * 1000);
+      state.containers.s1 = [...state.containers.s1.slice(1), { id: "c1-new", name: "app", state: "running" }];
+      await getKomodoStatuses(nas);
+      vi.useRealTimers();
+
+      expect(inspectCalls("InspectContainer").map(([, , params]) => params)).toEqual([
+        { server: "s1", container: "app" },
+      ]);
+    });
+
+    it("does not cache a failed inspect", async () => {
+      state.labels.app = new Error("forbidden");
+      expect((await getKomodoStatuses(nas)).statuses.app).toBeUndefined();
+
+      state.labels.app = { "homepage.name": "App" };
+      vi.useFakeTimers();
+      vi.setSystemTime(Date.now() + 60 * 1000);
+      expect((await getKomodoStatuses(nas)).statuses.app).toEqual({ status: "running", health: "healthy" });
+      vi.useRealTimers();
+    });
+  });
+
+  describe("swarm statuses and stats", () => {
+    const cluster = { type: "swarm", id: "w1", name: "cluster", serverIds: ["s1", "s2"] };
+
+    beforeEach(() => {
+      state.swarmServices.w1 = [
+        { id: "web", name: "stack_web", mode: "Replicated", running_tasks: 3, desired_tasks: 3, updated_at: "1" },
+        { id: "api", name: "stack_api", mode: "Replicated", running_tasks: 1, desired_tasks: 2, updated_at: "1" },
+        { id: "down", name: "stack_down", mode: "Replicated", running_tasks: 0, desired_tasks: 1, updated_at: "1" },
+        { id: "agent", name: "stack_agent", mode: "Global", updated_at: "1" },
+        { id: "job", name: "stack_job", mode: "Global", updated_at: "1" },
+        { id: "hidden", name: "stack_hidden", mode: "Replicated", running_tasks: 1, desired_tasks: 1 },
+      ];
+      state.serviceLabels = {
+        web: { "homepage.name": "Web" },
+        api: { "homepage.name": "Api" },
+        down: { "homepage.name": "Down" },
+        agent: { "homepage.name": "Agent" },
+        job: { "homepage.name": "Job" },
+      };
+      state.swarmTasks.w1 = [
+        { service_id: "agent", desired_state: "shutdown", state: "shutdown", container_id: "gone" },
+        { service_id: "agent", desired_state: "running", state: "running", container_id: "on-pi" },
+        { service_id: "job", desired_state: "running", state: "pending" },
+      ];
+      // the agent task runs on another node than the first one
+      state.containers.s2 = [{ id: "on-pi", name: "stack_agent.x", state: "running", health: "healthy", stats }];
+    });
+
+    it("summarises replicated services and resolves other services through their task container", async () => {
+      expect(await getKomodoStatuses(cluster)).toEqual({
+        statuses: {
+          stack_web: { status: "running 3/3" },
+          stack_api: { status: "partial 1/2" },
+          stack_agent: { status: "running", health: "healthy" },
+          stack_job: { status: "pending" },
+        },
+      });
+    });
+
+    it("re-inspects a service only when it is updated", async () => {
+      await getKomodoStatuses(cluster);
+      expect(inspectCalls("InspectSwarmService")).toHaveLength(6);
+      vi.clearAllMocks();
+
+      vi.useFakeTimers();
+      vi.setSystemTime(Date.now() + 60 * 1000);
+      state.swarmServices.w1[0] = { ...state.swarmServices.w1[0], updated_at: "2" };
+      await getKomodoStatuses(cluster);
+      vi.useRealTimers();
+
+      expect(inspectCalls("InspectSwarmService").map(([, , params]) => params)).toEqual([
+        { swarm: "w1", service: "web" },
+      ]);
+    });
+
+    it("reports stats of the node container running a service task", async () => {
+      expect(await getKomodoStats(cluster)).toEqual({ stats: { stack_agent: parsedStats } });
+    });
+
+    it("keeps working when a node's containers cannot be listed", async () => {
+      state.containers.s1 = new Error("unreachable");
+      expect((await getKomodoStatuses(cluster)).statuses.stack_agent).toEqual({
+        status: "running",
+        health: "healthy",
+      });
+    });
+  });
+
+  describe("servicesFromKomodo", () => {
+    beforeEach(() => {
+      state.containers.s1 = [
+        { id: "c1", name: "app", state: "running" },
+        { id: "c2", name: "stack_web.1.abc", state: "running" },
+        { id: "c3", name: "nolabels", state: "running" },
+      ];
+      state.labels = {
+        app: { "homepage.name": "App" },
+        "stack_web.1.abc": { "homepage.name": "Task", "com.docker.swarm.service.id": "web" },
+      };
+      state.containers.s2 = new Error("unreachable");
+      state.swarmServices.w1 = [{ id: "web", name: "stack_web", mode: "Replicated" }];
+      state.serviceLabels = { web: { "homepage.name": "Web" } };
+    });
+
+    it("discovers labelled containers and swarm services, skipping swarm task containers", async () => {
+      expect(await servicesFromKomodo()).toEqual([
+        { server: "nas", services: [{ name: "App", group: "g", container: "app", server: "nas" }] },
+        { server: "pi", services: [] },
+        { server: "cluster", services: [{ name: "Web", group: "g", container: "stack_web", server: "cluster" }] },
+      ]);
+    });
+
+    it("skips targets that docker.yaml already defines", async () => {
+      const discovered = await servicesFromKomodo(new Set(["nas", "pi"]));
+      expect(discovered.map(({ server }) => server)).toEqual(["cluster"]);
+    });
+
+    it("returns nothing without komodo.yaml or when Komodo is unreachable", async () => {
+      state.config = null;
+      expect(await servicesFromKomodo()).toEqual([]);
+
+      state.config = { url: "http://komodo", key: "K", secret: "S" };
+      state.servers = undefined;
+      komodoRead.mockRejectedValueOnce(new Error("ECONNREFUSED"));
+      expect(await servicesFromKomodo()).toEqual([]);
+    });
+  });
+});

@@ -45,6 +45,7 @@ vi.mock("utils/config/config", () => ({
   getSettings,
 }));
 
+vi.mock("utils/komodo/docker", () => ({ getKomodoTarget: vi.fn(async () => null), getKomodoStatuses: vi.fn() }));
 vi.mock("utils/logger", () => ({
   default: () => logger,
 }));
