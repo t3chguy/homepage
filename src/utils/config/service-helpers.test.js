@@ -216,6 +216,29 @@ describe("utils/config/service-helpers", () => {
     );
   });
 
+  it("serviceFromLabels builds a service from homepage labels", async () => {
+    const mod = await import("./service-helpers");
+
+    expect(
+      mod.serviceFromLabels(
+        { "homepage.group": "G", "homepage.name": "App", "homepage.widget.version": "2" },
+        "/app",
+        "nas",
+        undefined,
+      ),
+    ).toEqual({
+      container: "app",
+      server: "nas",
+      weight: 0,
+      type: "service",
+      group: "G",
+      name: "App",
+      widget: { version: 2 },
+    });
+    expect(mod.serviceFromLabels({ other: "x" }, "app", "nas")).toBeNull();
+    expect(mod.serviceFromLabels({ "homepage.name": "App" }, "app", "nas")).toBeNull();
+  });
+
   it("servicesFromDocker returns [] when docker.yaml is empty", async () => {
     state.dockerYaml = null;
 

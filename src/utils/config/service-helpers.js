@@ -100,6 +100,40 @@ export function hasHomepageLabels(labels, instanceName) {
   return Object.keys(labels ?? {}).some((label) => homepageLabelValue(label, instanceName) !== null);
 }
 
+// builds a service from homepage.* labels; null when unlabelled or missing name/group
+export function serviceFromLabels(labels, rawContainerName, serverName, instanceName) {
+  const containerName = rawContainerName.replace(/^\//, "");
+  let constructedService = null;
+
+  Object.keys(labels ?? {}).forEach((label) => {
+    const value = homepageLabelValue(label, instanceName);
+    if (value === null) return;
+
+    if (!constructedService) {
+      constructedService = {
+        container: containerName,
+        server: serverName,
+        weight: 0,
+        type: "service",
+      };
+    }
+    let substitutedVal = substituteEnvironmentVars(labels[label]);
+    if (value === "widget.version" || /^widgets\[\d+\]\.version$/.test(value)) {
+      substitutedVal = parseVersionForUrl(substitutedVal);
+    }
+    shvl.set(constructedService, value, substitutedVal);
+  });
+
+  if (constructedService && (!constructedService.name || !constructedService.group)) {
+    logger.error(
+      `Error constructing service using homepage labels for container '${containerName}'. Ensure required labels are present.`,
+    );
+    return null;
+  }
+
+  return constructedService;
+}
+
 export async function servicesFromDocker() {
   checkAndCopyConfig("docker.yaml");
 
@@ -131,40 +165,9 @@ export async function servicesFromDocker() {
         }
 
         const discovered = containers.map((container) => {
-          let constructedService = null;
           const containerLabels = isSwarm ? shvl.get(container, "Spec.Labels") : container.Labels;
           const containerName = isSwarm ? shvl.get(container, "Spec.Name") : container.Names[0];
-
-          Object.keys(containerLabels ?? {}).forEach((label) => {
-            const value = homepageLabelValue(label, instanceName);
-            if (value === null) return;
-
-            if (!constructedService) {
-              constructedService = {
-                container: containerName.replace(/^\//, ""),
-                server: serverName,
-                weight: 0,
-                type: "service",
-              };
-            }
-            let substitutedVal = substituteEnvironmentVars(containerLabels[label]);
-            if (value === "widget.version" || /^widgets\[\d+\]\.version$/.test(value)) {
-              substitutedVal = parseVersionForUrl(substitutedVal);
-            }
-            shvl.set(constructedService, value, substitutedVal);
-          });
-
-          if (constructedService && (!constructedService.name || !constructedService.group)) {
-            logger.error(
-              `Error constructing service using homepage labels for container '${containerName.replace(
-                /^\//,
-                "",
-              )}'. Ensure required labels are present.`,
-            );
-            return null;
-          }
-
-          return constructedService;
+          return serviceFromLabels(containerLabels, containerName, serverName, instanceName);
         });
 
         return { server: serverName, services: discovered.filter((filteredService) => filteredService) };
