@@ -45,6 +45,7 @@ vi.mock("widgets/widgets", () => ({
       mappings: {
         authv1: { endpoint: "api/auth" },
         authv2: { endpoint: "api/auth/v2" },
+        authUser: { endpoint: "api/auth/user" },
       },
     },
   },
