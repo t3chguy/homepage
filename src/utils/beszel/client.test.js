@@ -17,8 +17,7 @@ vi.mock("utils/proxy/http", () => ({ httpProxy }));
 vi.mock("memory-cache", () => ({ default: cache, ...cache }));
 vi.mock("utils/logger", () => ({ default: () => ({ debug: vi.fn(), error: vi.fn() }) }));
 
-import beszelWidget from "widgets/beszel/widget";
-import beszelRequest, { loginMapping, statsEndpoint, systemEndpoint } from "./client";
+import beszelRequest, { beszelDefinition, loginMapping, statsEndpoint, systemEndpoint } from "./client";
 
 const ok = (body) => [200, "application/json", Buffer.from(JSON.stringify(body))];
 
@@ -33,14 +32,14 @@ describe("utils/beszel/client", () => {
     expect(loginMapping({ version: 2 })).toBe("authv2");
     expect(loginMapping({ version: "2", superuser: "false" })).toBe("authUser");
     expect(loginMapping({ version: 2, superuser: false })).toBe("authUser");
-    expect(beszelWidget.mappings.authUser.endpoint).toBe("collections/users/auth-with-password");
+    expect(beszelDefinition.mappings.authUser.endpoint).toBe("collections/users/auth-with-password");
   });
 
   it("logs regular users in through the users collection", async () => {
     httpProxy.mockResolvedValueOnce(ok({ token: "t" })).mockResolvedValueOnce(ok({ items: [1] }));
 
     await beszelRequest(
-      beszelWidget,
+      beszelDefinition,
       { url: "http://beszel/", username: "u", password: "p", version: 2, superuser: false },
       "collections/systems/records",
       "id",
@@ -53,7 +52,7 @@ describe("utils/beszel/client", () => {
   it("uses an API key without logging in", async () => {
     httpProxy.mockResolvedValueOnce(ok({ items: [] }));
 
-    const [status] = await beszelRequest(beszelWidget, { url: "http://beszel", key: "apikey" }, "x", "id");
+    const [status] = await beszelRequest(beszelDefinition, { url: "http://beszel", key: "apikey" }, "x", "id");
 
     expect(status).toBe(200);
     expect(httpProxy).toHaveBeenCalledTimes(1);
@@ -63,7 +62,7 @@ describe("utils/beszel/client", () => {
   it("returns the login failure", async () => {
     httpProxy.mockResolvedValueOnce([400, "application/json", Buffer.from(JSON.stringify({ message: "bad" }))]);
 
-    const [status, data] = await beszelRequest(beszelWidget, { url: "http://beszel" }, "x", "id");
+    const [status, data] = await beszelRequest(beszelDefinition, { url: "http://beszel" }, "x", "id");
 
     expect(status).toBe(400);
     expect(data).toEqual({ message: "bad" });

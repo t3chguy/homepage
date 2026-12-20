@@ -1,19 +1,13 @@
 import beszelProxyHandler from "./proxy";
 
+import { beszelApi, beszelLoginMappings } from "utils/beszel/client";
+
 const widget = {
-  api: "{url}/api/{endpoint}",
+  api: beszelApi,
   proxyHandler: beszelProxyHandler,
 
   mappings: {
-    authv1: {
-      endpoint: "admins/auth-with-password",
-    },
-    authv2: {
-      endpoint: "collections/_superusers/auth-with-password",
-    },
-    authUser: {
-      endpoint: "collections/users/auth-with-password",
-    },
+    ...beszelLoginMappings,
     systems: {
       endpoint: "collections/systems/records?page=1&perPage=500&sort=%2Bcreated",
     },

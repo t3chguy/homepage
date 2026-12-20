@@ -1,9 +1,8 @@
 import { withAuth } from "utils/auth";
-import beszelRequest, { statsEndpoint, systemEndpoint, tokenCacheKey } from "utils/beszel/client";
+import beszelRequest, { beszelDefinition, statsEndpoint, systemEndpoint, tokenCacheKey } from "utils/beszel/client";
 import { filesystem, memory } from "utils/beszel/stats";
 import { getPrivateWidgetOptions } from "utils/config/widget-helpers";
 import createLogger from "utils/logger";
-import beszelWidget from "widgets/beszel/widget";
 
 const logger = createLogger("beszelInfoWidget");
 
@@ -27,7 +26,12 @@ async function handler(req, res) {
   const cacheId = `${tokenCacheKey}.info.${index}`;
 
   try {
-    const [systemStatus, systemData] = await beszelRequest(beszelWidget, options, systemEndpoint(systemId), cacheId);
+    const [systemStatus, systemData] = await beszelRequest(
+      beszelDefinition,
+      options,
+      systemEndpoint(systemId),
+      cacheId,
+    );
     if (systemStatus !== 200) {
       return res.status(systemStatus).json({ error: `HTTP ${systemStatus} getting the Beszel system` });
     }
@@ -38,7 +42,12 @@ async function handler(req, res) {
     }
 
     // the latest stats record carries absolute memory and disk sizes and every sensor
-    const [statsStatus, statsData] = await beszelRequest(beszelWidget, options, statsEndpoint(system.id, 1), cacheId);
+    const [statsStatus, statsData] = await beszelRequest(
+      beszelDefinition,
+      options,
+      statsEndpoint(system.id, 1),
+      cacheId,
+    );
     const stats = statsStatus === 200 ? parse(statsData).items?.[0]?.stats : null;
 
     const info = system.info ?? {};

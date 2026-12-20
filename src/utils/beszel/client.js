@@ -8,6 +8,22 @@ const logger = createLogger("beszelProxyHandler");
 
 export const tokenCacheKey = "beszelProxyHandler__token";
 
+// shared with the beszel service widget definition, so the information widget
+// needs no import of it (which would import the whole widget registry)
+export const beszelApi = "{url}/api/{endpoint}";
+export const beszelLoginMappings = {
+  authv1: {
+    endpoint: "admins/auth-with-password",
+  },
+  authv2: {
+    endpoint: "collections/_superusers/auth-with-password",
+  },
+  authUser: {
+    endpoint: "collections/users/auth-with-password",
+  },
+};
+export const beszelDefinition = { api: beszelApi, mappings: beszelLoginMappings };
+
 // version 1 hubs log in as PocketBase admins; version 2 as a superuser, or a regular (e.g. readonly) user
 export function loginMapping(options) {
   if (parseInt(options.version, 10) !== 2) return "authv1";
