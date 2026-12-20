@@ -1,7 +1,18 @@
 import Block from "components/services/widget/block";
 import Container from "components/services/widget/container";
 import { useTranslation } from "next-i18next/pages";
+import { MdOpenInNew } from "react-icons/md";
 import useSWR from "swr";
+
+// the container's page in Komodo, when it came from Komodo
+function KomodoLink({ href }) {
+  if (!href) return null;
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" className="flex flex-1 service-komodo-link">
+      <Block label="docker.komodo" value={<MdOpenInNew className="inline" aria-hidden="true" />} />
+    </a>
+  );
+}
 
 export default function Component({ service }) {
   const { t } = useTranslation();
@@ -12,6 +23,7 @@ export default function Component({ service }) {
   const { data: statusResponse, error: statusError } = useSWR(`/api/docker/statuses?server=${server}`);
   const { statuses } = statusResponse ?? {};
   const statusData = statuses ? (statuses[widget.container] ?? { status: "not found" }) : undefined;
+  const link = statusResponse?.links?.[widget.container];
 
   const { data: statsResponse, error: statsError } = useSWR(`/api/docker/stats?server=${server}`);
   const { stats } = statsResponse ?? {};
@@ -26,6 +38,7 @@ export default function Component({ service }) {
     return (
       <Container>
         <Block label={t("widget.status")} value={t("docker.offline")} />
+        <KomodoLink href={link} />
       </Container>
     );
   }
@@ -58,6 +71,7 @@ export default function Component({ service }) {
           <Block label="docker.tx" value={t("common.bytes", { value: tx })} highlightValue={tx} />
         </>
       )}
+      <KomodoLink href={link} />
     </Container>
   );
 }

@@ -286,25 +286,42 @@ function replicatedStatus(service, swarm) {
   return null;
 }
 
+// pages in Komodo's web UI, at komodo.yaml's href or else its url
+function komodoBaseUrl(config) {
+  return String(config.href ?? config.url).replace(/\/+$/, "");
+}
+
+function containerLink(config, serverId, name) {
+  return `${komodoBaseUrl(config)}/servers/${encodeURIComponent(serverId)}/container/${encodeURIComponent(name)}`;
+}
+
+function swarmServiceLink(config, swarmId, serviceId) {
+  return `${komodoBaseUrl(config)}/swarms/${encodeURIComponent(swarmId)}/swarm-service/${encodeURIComponent(serviceId)}`;
+}
+
 export async function getKomodoStatuses(target) {
   const config = getKomodoConfig();
   const settings = getSettings();
   const configured = await containersFromConfig(target.name);
   const statuses = {};
+  // Komodo pages for the containers and services, shown with their stats
+  const links = {};
 
   if (target.type === "server") {
     const { containers, labels } = await serverState(config, target);
     containers.forEach((container) => {
       if (isWanted(container.name, labels.get(container.name), configured, settings)) {
         statuses[container.name] = statusEntry(container.state, container.health);
+        links[container.name] = containerLink(config, target.id, container.name);
       }
     });
-    return { statuses };
+    return { statuses, links };
   }
 
   const swarm = await swarmState(config, target);
   swarm.services.forEach((service) => {
     if (!isWanted(service.name, swarm.labels.get(service.name), configured, settings)) return;
+    links[service.name] = swarmServiceLink(config, target.id, service.id);
 
     if (service.mode === "Replicated") {
       const status = replicatedStatus(service, swarm);
@@ -321,7 +338,7 @@ export async function getKomodoStatuses(target) {
     }
   });
 
-  return { statuses };
+  return { statuses, links };
 }
 
 export async function getKomodoStats(target) {

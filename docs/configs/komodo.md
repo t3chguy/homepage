@@ -14,6 +14,7 @@ url: http://komodo-core:9120
 key: "{{HOMEPAGE_VAR_KOMODO_KEY}}"
 secret: "{{HOMEPAGE_VAR_KOMODO_SECRET}}"
 tags: homepage # optional, only use servers and swarms with these tags
+href: https://komodo.example.com # optional, Komodo's web UI for links to containers, default url
 ```
 
 ```yaml
@@ -32,6 +33,10 @@ Create a service user for Homepage in Komodo, with an API key, and give it these
 !!! warning
 
     For users without **Write** permission, Komodo replaces the value of any of its secrets that appears in a label with the secret's `<NAME>`. Use Homepage's `{{HOMEPAGE_VAR_...}}` or `{{HOMEPAGE_FILE_...}}` substitution for widget keys in labels instead of Komodo secrets.
+
+## Links to Komodo
+
+Clicking a container's status shows its stats, as before, now with a **Komodo** link to the container's page in Komodo, or for a swarm service, the service's page. Links use `href` if your browser reaches Komodo at another address than Homepage does, otherwise `url`.
 
 ## Docker Swarm
 

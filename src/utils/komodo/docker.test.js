@@ -146,7 +146,18 @@ describe("utils/komodo/docker", () => {
           db: { status: "exited" },
           plain: { status: "running" },
         },
+        links: {
+          app: "http://komodo/servers/s1/container/app",
+          db: "http://komodo/servers/s1/container/db",
+          plain: "http://komodo/servers/s1/container/plain",
+        },
       });
+    });
+
+    it("links to Komodo's web UI at komodo.yaml's href when set", async () => {
+      state.config.href = "https://komodo.example.com/";
+      const { links } = await getKomodoStatuses(nas);
+      expect(links.app).toBe("https://komodo.example.com/servers/s1/container/app");
     });
 
     it("reports parsed stats for running containers and an error when none are reported", async () => {
@@ -254,6 +265,14 @@ describe("utils/komodo/docker", () => {
           stack_api: { status: "partial 1/2" },
           stack_agent: { status: "running", health: "healthy" },
           stack_job: { status: "pending" },
+        },
+        // a service with nothing running still links to its page
+        links: {
+          stack_web: "http://komodo/swarms/w1/swarm-service/web",
+          stack_api: "http://komodo/swarms/w1/swarm-service/api",
+          stack_down: "http://komodo/swarms/w1/swarm-service/down",
+          stack_agent: "http://komodo/swarms/w1/swarm-service/agent",
+          stack_job: "http://komodo/swarms/w1/swarm-service/job",
         },
       });
     });

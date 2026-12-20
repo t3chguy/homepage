@@ -107,6 +107,7 @@
         "starting": "Starting",
         "unhealthy": "Unhealthy",
         "not_found": "Not Found",
+        "komodo": "Komodo",
         "exited": "Exited",
         "partial": "Partial",
         "created": "Created",

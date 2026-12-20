@@ -31,6 +31,46 @@ describe("widgets/docker/component", () => {
     expect(screen.getByText("docker.offline")).toBeInTheDocument();
   });
 
+  it("links to the container in Komodo, running or offline, and only when Komodo gives a link", () => {
+    const links = { c: "https://komodo.example.com/servers/s1/container/c" };
+    useSWR.mockImplementation((key) =>
+      key.startsWith("/api/docker/statuses")
+        ? { data: { statuses: { c: { status: "running" } }, links }, error: undefined }
+        : { data: { stats: { c: { cpu: 1, mem: 2, rx: 3, tx: 4 } } }, error: undefined },
+    );
+
+    const { unmount } = renderWithProviders(<Component service={{ widget: { type: "docker", container: "c" } }} />, {
+      settings: { hideErrors: false },
+    });
+    expect(screen.getByText("docker.cpu")).toBeInTheDocument();
+    expect(screen.getByRole("link")).toHaveAttribute("href", links.c);
+    expect(screen.getByRole("link")).toHaveAttribute("target", "_blank");
+    unmount();
+
+    useSWR.mockImplementation((key) =>
+      key.startsWith("/api/docker/statuses")
+        ? { data: { statuses: { c: { status: "exited" } }, links }, error: undefined }
+        : { data: undefined, error: undefined },
+    );
+    const offline = renderWithProviders(<Component service={{ widget: { type: "docker", container: "c" } }} />, {
+      settings: { hideErrors: false },
+    });
+    expect(screen.getByText("docker.offline")).toBeInTheDocument();
+    expect(screen.getByRole("link")).toHaveAttribute("href", links.c);
+    offline.unmount();
+
+    useSWR.mockImplementation((key) =>
+      key.startsWith("/api/docker/statuses")
+        ? { data: { statuses: { c: { status: "running" } } }, error: undefined }
+        : { data: { stats: { c: { cpu: 1 } } }, error: undefined },
+    );
+    renderWithProviders(<Component service={{ widget: { type: "docker", container: "c" } }} />, {
+      settings: { hideErrors: false },
+    });
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    useSWR.mockReset();
+  });
+
   it("surfaces a docker error payload instead of reporting the container offline", () => {
     useSWR
       .mockReturnValueOnce({ data: { error: { message: "socket unreachable" } }, error: undefined })
