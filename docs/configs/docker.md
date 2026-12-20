@@ -281,6 +281,16 @@ labelMappings:
 - A `homepage.*` label set on the container, including one for this [instance](#multiple-homepage-instances), always wins over a mapped one.
 - Keys are written without the `homepage.` prefix, and can be any label path, e.g. `widget.type`.
 - A container is discovered from mapped labels alone only when they give it both a `name` and a `group`.
+- `{{container}}` as a source is the container's name, e.g. `name: [glance.name, "{{container}}"]`.
+- A value still holding Unraid template placeholders, such as `http://[IP]:[PORT:8080]/` in `net.unraid.docker.webui`, is skipped for the next source, as only Unraid's own UI can fill them in.
+
+For containers created from Unraid templates:
+
+```yaml
+labelMappings:
+  href: net.unraid.docker.webui
+  icon: net.unraid.docker.icon
+```
 
 Mappings apply to Docker, Docker Swarm and [Komodo](komodo.md) discovery.
 

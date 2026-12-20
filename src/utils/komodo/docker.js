@@ -244,7 +244,7 @@ function statusEntry(state, health) {
 }
 
 function isWanted(name, labels, configured, settings) {
-  return configured.has(name) || hasHomepageLabels(labels, settings.instanceName, settings.labelMappings);
+  return configured.has(name) || hasHomepageLabels(labels, settings.instanceName, settings.labelMappings, name);
 }
 
 // the running task of a service, preferring one whose container Komodo can see

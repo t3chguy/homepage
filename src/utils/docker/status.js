@@ -57,7 +57,7 @@ export async function getDockerStatuses(server) {
     // keyed by id for every container so swarm tasks can resolve their local container
     byId[container.Id] = info;
 
-    const labelled = hasHomepageLabels(container.Labels, instanceName, labelMappings);
+    const labelled = hasHomepageLabels(container.Labels, instanceName, labelMappings, container.Names?.[0]);
     container.Names.forEach((name) => {
       const containerName = name.replace(/^\//, "");
       if (labelled || configured.has(containerName)) statuses[containerName] = info;
@@ -82,7 +82,7 @@ export async function getDockerStatuses(server) {
   services.forEach((service) => {
     const name = service.Spec?.Name;
     if (!name || statuses[name]) return;
-    if (!configured.has(name) && !hasHomepageLabels(service.Spec?.Labels, instanceName, labelMappings)) return;
+    if (!configured.has(name) && !hasHomepageLabels(service.Spec?.Labels, instanceName, labelMappings, name)) return;
 
     const serviceTasks = tasksByService[service.ID] ?? [];
 

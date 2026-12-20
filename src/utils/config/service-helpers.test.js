@@ -314,6 +314,53 @@ describe("utils/config/service-helpers", () => {
       href: ["glance.url"],
     };
 
+    it("skips values left with Unraid placeholders and reads {{container}} as the container's name", async () => {
+      const mod = await import("./service-helpers");
+      const mappings = {
+        name: ["homepage.title", "{{container}}"],
+        href: ["net.unraid.docker.webui", "glance.url"],
+        icon: "net.unraid.docker.icon",
+      };
+
+      expect(
+        mod.mappedHomepageLabels(
+          {
+            "net.unraid.docker.webui": "http://[IP]:[PORT:9696]",
+            "glance.url": "https://prowlarr.example.com",
+            "net.unraid.docker.icon": "https://example.com/prowlarr.png",
+          },
+          undefined,
+          mappings,
+          "/prowlarr",
+        ),
+      ).toEqual({
+        "homepage.name": "prowlarr",
+        "homepage.href": "https://prowlarr.example.com",
+        "homepage.icon": "https://example.com/prowlarr.png",
+      });
+      expect(
+        mod.mappedHomepageLabels({ "net.unraid.docker.webui": "https://seerr.example.com" }, undefined, mappings),
+      ).toEqual({ "homepage.href": "https://seerr.example.com" });
+    });
+
+    it("names a container labelled only with a group after the container", async () => {
+      const mod = await import("./service-helpers");
+
+      expect(
+        mod.serviceFromLabels({ "homepage.group": "Auth" }, "/authentik-worker", "raven", undefined, {
+          name: "{{container}}",
+        }),
+      ).toEqual(expect.objectContaining({ name: "authentik-worker", group: "Auth" }));
+      expect(
+        mod.hasHomepageLabels(
+          { "glance.group": "G" },
+          undefined,
+          { name: "{{container}}", group: "glance.group" },
+          "/app",
+        ),
+      ).toBe(true);
+    });
+
     it("takes the first mapped label present for each homepage label", async () => {
       const mod = await import("./service-helpers");
 

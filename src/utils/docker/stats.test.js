@@ -110,7 +110,7 @@ describe("utils/docker/stats", () => {
 
     await getDockerStats("local");
 
-    expect(hasHomepageLabels).toHaveBeenCalledWith({ "glance.name": "App" }, "public", labelMappings);
+    expect(hasHomepageLabels).toHaveBeenCalledWith({ "glance.name": "App" }, "public", labelMappings, "/app");
   });
 
   it("uses the Komodo server or swarm of a name docker.yaml lacks", async () => {

@@ -102,10 +102,21 @@ function hasExplicitHomepageLabels(labels, instanceName) {
   return Object.keys(labels ?? {}).some((label) => homepageLabelValue(label, instanceName) !== null);
 }
 
+// an Unraid template value such as http://[IP]:[PORT:8080]/ that only Unraid's UI can fill in
+const UNRAID_PLACEHOLDER = /\[(IP|PORT:\d+)\]/;
+const CONTAINER_SOURCE = "{{container}}";
+
+function mappingSourceValue(labels, source, containerName) {
+  const value = source === CONTAINER_SOURCE ? containerName?.replace(/^\//, "") : labels[source];
+  if (typeof value === "string" && UNRAID_PLACEHOLDER.test(value)) return undefined;
+  return value;
+}
+
 // labelMappings (settings.yaml) fills homepage.* labels a container lacks from other labels:
 // { name: ["glance.name", "org.opencontainers.image.title"] } takes the first of those present.
+// "{{container}}" as a source is the container's name. Values left with Unraid placeholders are skipped.
 // Returns only the mapped homepage.* labels; explicit homepage labels always win.
-export function mappedHomepageLabels(labels, instanceName, labelMappings) {
+export function mappedHomepageLabels(labels, instanceName, labelMappings, containerName) {
   if (!labels || !labelMappings || typeof labelMappings !== "object") return {};
 
   const explicit = new Set(
@@ -119,18 +130,21 @@ export function mappedHomepageLabels(labels, instanceName, labelMappings) {
     const key = target.replace(/^homepage\./, "");
     if (explicit.has(key)) return;
 
-    const source = [].concat(sources ?? []).find((candidate) => labels[candidate]);
-    if (source) mapped[`homepage.${key}`] = labels[source];
+    const value = []
+      .concat(sources ?? [])
+      .map((candidate) => mappingSourceValue(labels, candidate, containerName))
+      .find(Boolean);
+    if (value) mapped[`homepage.${key}`] = value;
   });
 
   return mapped;
 }
 
-export function hasHomepageLabels(labels, instanceName, labelMappings) {
+export function hasHomepageLabels(labels, instanceName, labelMappings, containerName) {
   if (hasExplicitHomepageLabels(labels, instanceName)) return true;
 
   // mapped labels alone only count once they make a complete service
-  const mapped = mappedHomepageLabels(labels, instanceName, labelMappings);
+  const mapped = mappedHomepageLabels(labels, instanceName, labelMappings, containerName);
   return Boolean(mapped["homepage.name"] && mapped["homepage.group"]);
 }
 
@@ -151,7 +165,7 @@ function reportIncompleteLabels(serverName, containerName) {
 // builds a service from homepage.* labels; null when unlabelled or missing name/group
 export function serviceFromLabels(rawLabels, rawContainerName, serverName, instanceName, labelMappings) {
   const containerName = rawContainerName.replace(/^\//, "");
-  const labels = { ...rawLabels, ...mappedHomepageLabels(rawLabels, instanceName, labelMappings) };
+  const labels = { ...rawLabels, ...mappedHomepageLabels(rawLabels, instanceName, labelMappings, containerName) };
   let constructedService = null;
 
   Object.keys(labels).forEach((label) => {
