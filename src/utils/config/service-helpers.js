@@ -133,6 +133,20 @@ export function hasHomepageLabels(labels, instanceName, labelMappings) {
   return Boolean(mapped["homepage.name"] && mapped["homepage.group"]);
 }
 
+// discovery runs on every page load, so each incomplete container is reported at most once an hour
+const INCOMPLETE_LABELS_REPORT_INTERVAL = 60 * 60 * 1000;
+const incompleteLabelsReported = new Map(); // `${server}/${container}` -> time reported
+
+function reportIncompleteLabels(serverName, containerName) {
+  const key = `${serverName ?? ""}/${containerName}`;
+  const now = Date.now();
+  if (now - (incompleteLabelsReported.get(key) ?? -Infinity) < INCOMPLETE_LABELS_REPORT_INTERVAL) return;
+  incompleteLabelsReported.set(key, now);
+  logger.error(
+    `Error constructing service using homepage labels for container '${containerName}'. Ensure required labels are present.`,
+  );
+}
+
 // builds a service from homepage.* labels; null when unlabelled or missing name/group
 export function serviceFromLabels(rawLabels, rawContainerName, serverName, instanceName, labelMappings) {
   const containerName = rawContainerName.replace(/^\//, "");
@@ -161,9 +175,7 @@ export function serviceFromLabels(rawLabels, rawContainerName, serverName, insta
   if (constructedService && (!constructedService.name || !constructedService.group)) {
     // containers that only match labelMappings are skipped quietly, they never opted in
     if (hasExplicitHomepageLabels(rawLabels, instanceName)) {
-      logger.error(
-        `Error constructing service using homepage labels for container '${containerName}'. Ensure required labels are present.`,
-      );
+      reportIncompleteLabels(serverName, containerName);
     }
     return null;
   }

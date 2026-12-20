@@ -279,6 +279,22 @@ describe("utils/config/service-helpers", () => {
     expect(mod.serviceFromLabels({ "homepage.name": "App" }, "app", "nas")).toBeNull();
   });
 
+  it("serviceFromLabels reports a container missing name or group once an hour, not on every call", async () => {
+    const mod = await import("./service-helpers");
+    state.logger.error.mockClear();
+    vi.useFakeTimers();
+
+    mod.serviceFromLabels({ "homepage.group": "G" }, "group-only", "nas");
+    mod.serviceFromLabels({ "homepage.group": "G" }, "group-only", "nas");
+    mod.serviceFromLabels({ "homepage.group": "G" }, "group-only", "other");
+    expect(state.logger.error).toHaveBeenCalledTimes(2);
+
+    vi.setSystemTime(Date.now() + 60 * 60 * 1000);
+    mod.serviceFromLabels({ "homepage.group": "G" }, "group-only", "nas");
+    vi.useRealTimers();
+    expect(state.logger.error).toHaveBeenCalledTimes(3);
+  });
+
   describe("labelMappings", () => {
     const labelMappings = {
       name: ["glance.name", "org.opencontainers.image.title"],
@@ -368,7 +384,7 @@ describe("utils/config/service-helpers", () => {
       expect(mod.serviceFromLabels({ "glance.name": "App" }, "app", "nas", undefined, labelMappings)).toBeNull();
       expect(state.logger.error).not.toHaveBeenCalled();
 
-      expect(mod.serviceFromLabels({ "homepage.name": "App" }, "app", "nas", undefined, labelMappings)).toBeNull();
+      expect(mod.serviceFromLabels({ "homepage.name": "App" }, "explicit", "nas", undefined, labelMappings)).toBeNull();
       expect(state.logger.error).toHaveBeenCalledTimes(1);
     });
 
