@@ -389,7 +389,7 @@ By default the feature is disabled.
 
 ### Use Equal Height Cards
 
-You can enable equal height cards for groups of services, this will make all cards in a row the same height.
+You can enable equal height cards for groups of services, this will make all cards in a row the same height. Spare height goes between a card's title and the rest of its content.
 
 Global setting in `settings.yaml`:
 

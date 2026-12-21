@@ -107,6 +107,24 @@ describe("components/services/item", () => {
     expect(screen.getByTestId("resolved-icon")).toBeInTheDocument();
   });
 
+  it("puts the spare height of equal height cards below the title", () => {
+    const service = { id: "svc1", name: "My Service", widgets: [{ index: 1 }] };
+    const settings = { showStats: false, statusStyle: "basic" };
+
+    const equal = renderWithProviders(<Item groupName="G" useEqualHeights service={service} />, { settings });
+    expect(equal.container.querySelector(".service-card")).toHaveClass("flex", "flex-col");
+    expect(equal.container.querySelector(".service-title")).toHaveClass("mb-auto");
+    // z-index applies to flex children, and would put the title behind a widget's chart
+    expect(equal.container.querySelector(".service-title")).not.toHaveClass("z-0");
+    equal.unmount();
+
+    const { container } = renderWithProviders(<Item groupName="G" useEqualHeights={false} service={service} />, {
+      settings,
+    });
+    expect(container.querySelector(".service-card")).not.toHaveClass("flex-col");
+    expect(container.querySelector(".service-title")).not.toHaveClass("mb-auto");
+  });
+
   it("toggles container stats on click when stats are hidden by default", () => {
     renderWithProviders(
       <Item
