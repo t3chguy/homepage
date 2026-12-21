@@ -53,13 +53,13 @@ widget:
   chartMax: 100 # optional
 ```
 
-| Metric                             | Shows                                                                        |
-| ---------------------------------- | ---------------------------------------------------------------------------- |
-| `info`                             | The system's name, status, uptime, and CPU, memory and disk usage            |
-| `cpu`                              | CPU usage                                                                    |
-| `memory`                           | Memory used, with the total                                                  |
-| `fs` or `fs:<name>`                | Space used on the root disk, or on an extra filesystem by its name in Beszel |
-| `disk` or `disk:<name>`            | Read and write rates of the root disk, or of an extra filesystem             |
-| `network` or `network:<interface>` | Received and sent rates of the system, or of one interface                   |
-| `sensor:<name>`                    | A temperature sensor, e.g. `sensor:cpu_thermal`                              |
-| `gpu:<id>`                         | Usage of a GPU, by its id or name                                            |
+| Metric                             | Shows                                                                              |
+| ---------------------------------- | ---------------------------------------------------------------------------------- |
+| `info`                             | The system's uptime, or its status when not up, and its CPU, memory and disk usage |
+| `cpu`                              | CPU usage                                                                          |
+| `memory`                           | Memory used, with the total                                                        |
+| `fs` or `fs:<name>`                | Space used on the root disk, or on an extra filesystem by its name in Beszel       |
+| `disk` or `disk:<name>`            | Read and write rates of the root disk, or of an extra filesystem                   |
+| `network` or `network:<interface>` | Received and sent rates of the system, or of one interface                         |
+| `sensor:<name>`                    | A temperature sensor, e.g. `sensor:cpu_thermal`                                    |
+| `gpu:<id>`                         | Usage of a GPU, by its id or name                                                  |

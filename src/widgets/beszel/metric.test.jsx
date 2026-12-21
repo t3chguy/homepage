@@ -122,16 +122,32 @@ describe("widgets/beszel/metric", () => {
     expect(useWidgetAPI).toHaveBeenCalledWith(expect.objectContaining({ metric: "info" }), "systems", {
       refreshInterval: 60000,
     });
-    expect(screen.getByText("nas")).toBeInTheDocument();
-    expect(screen.getByText("beszel.up · 3600")).toBeInTheDocument();
+    // the tile already shows the name
+    expect(screen.queryByText("nas")).not.toBeInTheDocument();
+    expect(screen.getByText("beszel.up")).toBeInTheDocument();
+    expect(screen.getByText("3600")).toBeInTheDocument();
     expect(screen.getByText("12")).toBeInTheDocument();
     expect(screen.getByText("34")).toBeInTheDocument();
     expect(screen.getByText("56")).toBeInTheDocument();
   });
 
+  it("shows the status and no stale usage of a system that is not up", () => {
+    useWidgetAPI.mockReturnValue({
+      data: { items: [{ id: "sys1", name: "nas", status: "paused", info: { u: 3600, cpu: 12, mp: 34, dp: 56 } }] },
+      error: undefined,
+    });
+
+    render({ metric: "info" });
+
+    expect(screen.getByText("beszel.paused")).toBeInTheDocument();
+    expect(screen.queryByText("3600")).not.toBeInTheDocument();
+    expect(screen.queryByText("12")).not.toBeInTheDocument();
+    expect(screen.getAllByText("-")).toHaveLength(3);
+  });
+
   it("reports an info system that is not found", () => {
     useWidgetAPI.mockReturnValue({ data: { items: [] }, error: undefined });
     render({ metric: "info" });
-    expect(screen.getByText("widget.api_error")).toBeInTheDocument();
+    expect(screen.getByText(/^System with id .+ not found$/)).toBeInTheDocument();
   });
 });
